@@ -36,6 +36,25 @@ export const choices = (path, id, field) => Call.ByName(service + "Choices", pat
 // Writes .tasks/hello/task.json: { err } ("exists" if it is there).
 export const createExample = path => Call.ByName(service + "CreateExample", path);
 
+// The toolchains: [{ id, source ("builtin" or "own"), name: { de, en }, description, version, count, problem }].
+export const toolchains = () => Call.ByName(service + "Toolchains");
+// What adding the toolchain to the project would do: { err, detail, name, plan }. Nothing is written.
+export const toolchainPlan = (path, id) => Call.ByName(service + "ToolchainPlan", path, id);
+// Adds the tasks (and what their flows need) to the project: { err, detail, result: { added, same, skipped, groups } }.
+// A task that the project has already is never changed.
+export const addToolchain = (path, id, ids) => Call.ByName(service + "AddToolchain", path, id, ids);
+
+// The text of task.json of a task as it is written: { err, detail, text }.
+export const taskSource = (path, id) => Call.ByName(service + "TaskSource", path, id);
+// Looks at the text of a task.json without writing: { err, detail, check: { valid, problem, detail, warn, breaks,
+// command (as text for this system), text (the file as it would be written) } }. isNew: a task that does not exist yet.
+export const checkTask = (path, id, text, isNew) => Call.ByName(service + "CheckTask", path, id, text, isNew);
+// Writes the task (a new one, or the changed text of an old one): { err, detail }. err "invalid", "breaksFlow"
+// (detail: the flows), "exists", "badId", "busy", "noTask" or "failed".
+export const saveTask = (path, id, text, isNew) => Call.ByName(service + "SaveTask", path, id, text, isNew);
+// Deletes a task: { err, detail }. err "usedByFlow" (detail: the flows) or "notEmpty" (detail: the other files).
+export const deleteTask = (path, id) => Call.ByName(service + "DeleteTask", path, id);
+
 // A step has started: { project, run, task, index, total } (index from 1). All windows get the events; the project says whose it is.
 export const onStarted = fn => Events.On("task:started", event => fn(event.data));
 // A piece of output of a task: { project, run, task, text }.

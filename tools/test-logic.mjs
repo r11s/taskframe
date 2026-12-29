@@ -12,6 +12,7 @@ const { texts, t, setLanguage } = await load("i18n.js");
 const color = await load("color.js");
 const { OutputBuffer, stripAnsi, MAX_LINES } = await load("output.js");
 const model = await load("model.js");
+const form = await load("taskform.js");
 let checks = 0;
 const ok = (value, message) => { assert.ok(value, message); checks++; };
 const eq = (actual, expected, message) => { assert.deepEqual(actual, expected, message); checks++; };
@@ -271,6 +272,106 @@ eq(model.projectOfSearch(""), "", "no project");
   eq(model.firstMissing([list], { branch: "" })?.name, "branch", "an empty list from a command: missing");
   eq(model.firstMissing([list], { branch: "main" }), null, "a value from the list");
   eq(model.firstMissing([{ name: "mode", type: "choice", options: ["a", "b"] }], { mode: "" }), null, "a fixed choice is never missing");
+}
+
+// ---------- Toolchains (the dialog) ----------
+
+{
+  const item = (id, extra = {}) => ({ id, title: id.toUpperCase(), description: "", group: "G", flow: false, steps: [], command: "run " + id, problem: "", status: "new", needs: [], ...extra });
+  const plan = {
+    items: [
+      item("a"), item("b"), item("c", { status: "same" }), item("d", { status: "different" }), item("e", { problem: "noCommand" }),
+      item("flow", { flow: true, steps: ["a", "c"], command: "", needs: ["a"] }),
+      item("other", { group: "H" }),
+    ],
+    newGroups: ["G", "H"], room: 100,
+  };
+  eq([...model.tcDefaultChosen(plan)], ["a", "b", "flow", "other"], "tc: all new and usable tasks are ticked at first");
+  eq([...model.tcImplied(plan, new Set(["flow"]))], ["a"], "tc: a flow brings the new tasks it needs");
+  eq([...model.tcImplied(plan, new Set(["b"]))], [], "tc: a plain task brings nothing");
+  eq([...model.tcEffective(plan, new Set(["flow"]))].sort(), ["a", "flow"], "tc: effective = ticked + implied");
+  eq([...model.tcEffective(plan, new Set(["c", "d", "e"]))], [], "tc: same, different and problem tasks are never added");
+  eq(model.tcAddIds(plan, new Set(["other", "flow"])), ["a", "flow", "other"], "tc: ids in the order of the plan");
+  eq([...model.tcToggle(new Set(["a"]), "b", true)].sort(), ["a", "b"], "tc: toggle on");
+  eq([...model.tcToggle(new Set(["a", "b"]), "b", false)], ["a"], "tc: toggle off");
+  const before = new Set(["a"]);
+  model.tcToggle(before, "x", true);
+  eq([...before], ["a"], "tc: toggle does not change the old set");
+  eq(model.tcGroups(plan).map(g => [g.name, g.items.length]), [["G", 6], ["H", 1]], "tc: groups in the order of the plan");
+  eq(model.tcCounts(plan, new Set(["b"])), { add: 1, same: 1, different: 1 }, "tc: counts");
+  eq(model.tcSteps(plan, plan.items[5]), ["A", "C"], "tc: the titles of the steps");
+  eq(model.tcSteps(plan, item("x", { flow: true, steps: ["zzz"] })), ["zzz"], "tc: an unknown step is shown as its id");
+  eq(model.tcText({ de: "Hallo", en: "Hello" }, "de"), "Hallo", "tc: text in German");
+  eq(model.tcText({ en: "Hello" }, "de"), "Hello", "tc: English as the fallback");
+  eq(model.tcText(undefined, "de"), "", "tc: no text");
+}
+
+// ---------- The form of the task editor ----------
+
+{
+  const text = `{
+    "title": "Commit", "description": "Saves.", "group": "Git/Commit", "order": 2,
+    "command": ["git", "commit", "-m", "{message}"],
+    "fields": [{ "name": "message", "required": true }],
+    "env": { "A": "1" },
+    "when": { "exists": ".git" },
+    "future": { "x": [1, 2] }
+  }`;
+  const { form: f, error } = form.fromText(text);
+  ok(!error, "form: the file is understood");
+  eq([f.title, f.group, f.order, f.kind, f.mode, f.words, f.exists, f.missing], ["Commit", "Git/Commit", "2", "command", "all", ["git", "commit", "-m", "{message}"], [".git"], []], "form: the parts");
+  eq(form.extraKeys(f), ["fields", "env", "future"], "form: what it does not know is kept");
+  const back = form.toObject(f);
+  eq(Object.keys(back), ["title", "description", "group", "order", "command", "fields", "env", "when", "future"], "form: the keys come in the order of the files");
+  ok(form.sameData(back, { ...JSON.parse(text), when: { exists: [".git"] } }), "form: nothing is lost on the way back");
+  eq(form.toObject({ ...f, auto: true }).auto, true, "form: auto");
+  eq(Object.keys(form.toObject({ ...f, auto: true })).slice(3, 6), ["order", "auto", "command"], "form: auto stands before the command");
+
+  // flows
+  const flow = form.fromText('{"title":"Save","steps":["add","commit"],"when":{"missing":[".x"]}}').form;
+  eq([flow.kind, flow.steps, flow.missing], ["flow", ["add", "commit"], [".x"]], "form: a flow");
+  eq(form.toObject(flow), { title: "Save", steps: ["add", "commit"], when: { missing: [".x"] } }, "form: a flow goes back");
+  eq(form.toObject({ ...flow, auto: true }).auto, undefined, "form: a flow is never auto");
+  const odd = form.fromText('{"title":"X","steps":["a"],"command":["b"]}').form;
+  eq(form.toObject(odd), { title: "X", steps: ["a"], command: ["b"] }, "form: a flow with a command keeps it (the check says it is wrong)");
+  eq(form.toObject({ ...flow, kind: "command", words: ["echo", "", "hi"] }).command, ["echo", "hi"], "form: empty words are dropped");
+
+  // commands per system
+  const sys = form.fromText('{"title":"B","command":{"windows":["cmd","/c"],"default":["sh"]}}').form;
+  eq([sys.mode, sys.systems.windows, sys.systems.default, sys.systems.linux], ["systems", ["cmd", "/c"], ["sh"], [""]], "form: per system");
+  eq(form.toObject(sys).command, { windows: ["cmd", "/c"], default: ["sh"] }, "form: per system goes back, empty systems are left out");
+  eq(form.toObject({ ...sys, mode: "all", words: ["x"] }).command, ["x"], "form: back to one command");
+
+  // omitted values
+  const blank = form.emptyForm();
+  blank.title = "T";
+  eq(form.toObject(blank), { title: "T" }, "form: an empty form has only the title");
+  eq(form.toObject({ ...blank, words: ["go", "test"], group: " Check ", order: "3", description: "d", exists: ["go.mod", ""] }),
+    { title: "T", description: "d", group: "Check", order: 3, command: ["go", "test"], when: { exists: ["go.mod"] } }, "form: the values");
+  eq(form.toObject({ ...blank, order: "0" }).order, undefined, "form: order 0 is left out");
+  eq(form.toObject({ ...form.fromText('{"title":"T","order":0}').form }).order, 0, "form: an order that was there stays");
+  eq(form.toObject({ ...blank, order: "x" }).order, undefined, "form: no number, no order");
+
+  // what the form can not show
+  for (const bad of ['[1]', '{"title":5}', '{"order":1.5}', '{"auto":"yes"}', '{"command":"echo"}', '{"command":{"amiga":["x"]}}', '{"command":{"windows":"x"}}', '{"steps":"a"}', '{"when":[]}', '{"when":{"never":["x"]}}', "{"]) {
+    ok(form.fromText(bad).error, `form: ${bad} is refused with a text`);
+  }
+  eq(form.fromText('{"title":"T","when":{"exists":".git"}}').form.exists, [".git"], "form: a single path");
+
+  // helpers
+  eq(form.slugify("Mein Test (neu)!"), "mein-test-neu", "slug");
+  eq(form.slugify("Größe & Maß"), "groesse-mass", "slug: umlauts");
+  eq(form.slugify("日本"), "task", "slug: nothing left");
+  eq(form.slugify("a".repeat(60)).length, 40, "slug: not too long");
+  ok(form.validId("git-add") && form.validId("A_1") && !form.validId("-x") && !form.validId("a b") && !form.validId("") && !form.validId("a/b") && !form.validId("ä"), "valid ids");
+  eq(form.uniqueId("test", new Set(["test", "test-2"])), "test-3", "unique id");
+  eq(form.uniqueId("test", new Set()), "test", "unique id: free");
+  eq(form.move(["a", "b", "c"], 1, -1), ["b", "a", "c"], "move up");
+  eq(form.move(["a", "b", "c"], 1, 1), ["a", "c", "b"], "move down");
+  eq(form.move(["a", "b"], 0, -1), ["a", "b"], "move at the top");
+  eq(form.withoutIndex(["a", "b", "c"], 1), ["a", "c"], "remove");
+  ok(form.sameData({ a: 1, b: { c: [1, { d: 2, e: 3 }] } }, { b: { c: [1, { e: 3, d: 2 }] }, a: 1 }), "sameData ignores the order of keys");
+  ok(!form.sameData({ a: [1, 2] }, { a: [2, 1] }), "sameData keeps the order of lists");
 }
 
 console.log(`logic: ok (${checks} checks)`);

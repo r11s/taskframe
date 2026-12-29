@@ -4,6 +4,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"taskframe/internal/store"
 )
 
 func write(t *testing.T, path, text string) {
@@ -15,3 +17,5 @@ func write(t *testing.T, path, text string) {
 		t.Fatal(err)
 	}
 }
+
+func storeKey(path string) string { return store.SameKey(path) }

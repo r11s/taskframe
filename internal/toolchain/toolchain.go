@@ -57,6 +57,8 @@ type Item struct {
 	Order       int      `json:"order"`
 	Flow        bool     `json:"flow"`
 	Steps       []string `json:"steps"`
+	// Command is the command as text for this system ("" for a flow), so that the person sees what it will run.
+	Command string `json:"command"`
 	// Problem is "" when the task works on this system, else the code of tasks.Task.Problem.
 	Problem string `json:"problem"`
 	Detail  string `json:"detail"`
@@ -181,7 +183,7 @@ func Read(fsys fs.FS, id, source, goos string) (*Toolchain, error) {
 	for _, t := range loaded.Info.Tasks {
 		item := Item{
 			ID: t.ID, Title: t.Title, Description: t.Description, Group: t.Group, Order: t.Order,
-			Flow: len(t.Steps) > 0, Steps: t.Steps, Problem: t.Problem, Detail: t.Detail, data: raw[t.ID],
+			Flow: len(t.Steps) > 0, Steps: t.Steps, Command: t.Command, Problem: t.Problem, Detail: t.Detail, data: raw[t.ID],
 		}
 		if item.Problem != "" && item.Problem != "noCommand" {
 			return nil, fmt.Errorf("task %s: %s %s", t.ID, t.Problem, t.Detail)
@@ -206,7 +208,7 @@ func Read(fsys fs.FS, id, source, goos string) (*Toolchain, error) {
 // List gives the toolchains: the built-in ones, then those in ownDir ("" for none). A toolchain that cannot be read
 // is listed with its Problem. A folder name that a built-in toolchain has is not used again.
 func List(builtin fs.FS, ownDir, goos string) []Summary {
-	var out []Summary
+	out := []Summary{}
 	seen := map[string]bool{}
 	add := func(fsys fs.FS, source string) {
 		entries, err := fs.ReadDir(fsys, ".")

@@ -9,7 +9,6 @@ package app
 import (
 	"path/filepath"
 
-	"taskframe/internal/tasks"
 	"taskframe/internal/toolchain"
 )
 
@@ -64,16 +63,14 @@ func (s *Service) AddToolchain(project, id string, ids []string) AddResult {
 	if err != nil {
 		return AddResult{Err: "noToolchain", Detail: err.Error()}
 	}
-	before, ferr := tasks.Fingerprint(abs)
-	wasTrusted := ferr == nil && s.mem.Trusted(abs, before)
-	res, err := tc.Add(abs, ids)
+	var res toolchain.Result
+	err = s.keepTrust(abs, func() error {
+		var err error
+		res, err = tc.Add(abs, ids)
+		return err
+	})
 	if err != nil {
 		return AddResult{Err: "failed", Detail: err.Error()}
-	}
-	if wasTrusted && len(res.Added)+len(res.Groups) > 0 {
-		if after, err := tasks.Fingerprint(abs); err == nil {
-			_ = s.mem.Trust(abs, after)
-		}
 	}
 	return AddResult{Result: res}
 }

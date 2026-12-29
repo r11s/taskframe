@@ -2,7 +2,7 @@
 // nothing from a task.json can become markup), and it knows no Go call.
 
 import { t, decimalSign } from "./i18n.js";
-import { closedMark, formatDuration, isHidden, markOf } from "./model.js";
+import { closedMark, formatDuration, isHidden, markOf, tcEffective, tcGroups, tcImplied, tcSteps, tcText } from "./model.js";
 import { textOn } from "./color.js";
 
 // el makes an element: el("button", { className: "x", onclick: fn }, "text", child).
@@ -194,5 +194,45 @@ export function statusLine(status, elapsed) {
     case "cancelled": return { text: t("statusCancelled", dur(status.ms)), cls: "" };
     case "startFailed": return { text: t("statusNotStarted"), cls: "failed" };
     default: return { text: t("statusIdle"), cls: "" };
+  }
+}
+
+// renderToolchains shows the toolchains to choose from (one radio button each). list: the answer of backend.toolchains,
+// selected: the id that is chosen, onPick(id).
+export function renderToolchains(container, list, selected, lang, onPick) {
+  container.replaceChildren();
+  for (const tc of list) {
+    const input = el("input", { type: "radio", name: "tc", value: tc.id, checked: tc.id === selected, disabled: !!tc.problem });
+    input.addEventListener("change", () => onPick(tc.id));
+    const name = tcText(tc.name, lang) || tc.id;
+    container.append(el("label", { className: "tc-choice" + (tc.problem ? " bad" : "") }, input,
+      el("span", { className: "tc-name" }, name),
+      el("span", { className: "tc-source" }, t(tc.source === "own" ? "tcOwn" : "tcBuiltin")),
+      el("span", { className: "tc-count" }, tc.problem ? "" : t("tcCount", tc.count)),
+      tc.problem ? el("span", { className: "tc-problem" }, tc.problem) : null));
+  }
+}
+
+// renderToolchainPlan shows what adding would do: the tasks by group, each with a check box, its state in the project
+// and what it runs. plan: see model.js; chosen: Set of the ticked ids; onToggle(id, on).
+export function renderToolchainPlan(container, plan, chosen, onToggle) {
+  container.replaceChildren();
+  const implied = tcImplied(plan, chosen);
+  const effective = tcEffective(plan, chosen);
+  for (const group of tcGroups(plan)) {
+    container.append(el("h3", { className: "tc-group" }, group.name || t("ungrouped")));
+    for (const item of group.items) {
+      const usable = item.status === "new" && !item.problem;
+      const locked = implied.has(item.id);
+      const input = el("input", { type: "checkbox", checked: effective.has(item.id), disabled: !usable || locked, dataset: { id: item.id } });
+      input.addEventListener("change", () => onToggle(item.id, input.checked));
+      const state = item.problem ? t("tcStatus_problem") : t("tcStatus_" + item.status);
+      const what = item.flow ? "▶ " + tcSteps(plan, item).join(" → ") : item.command;
+      container.append(el("label", { className: "tc-row " + (item.problem ? "problem" : item.status), title: item.description },
+        input,
+        el("span", { className: "tc-title" }, (item.flow ? "▶ " : "") + item.title),
+        el("span", { className: "tc-state" }, locked ? t("tcWithFlow") : state),
+        el("code", { className: "tc-what" }, what)));
+    }
   }
 }

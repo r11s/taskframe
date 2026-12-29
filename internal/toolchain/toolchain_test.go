@@ -6,6 +6,7 @@ import (
 	"sort"
 	"strings"
 	"testing"
+	"testing/fstest"
 
 	"taskframe/internal/tasks"
 )
@@ -65,6 +66,11 @@ func TestBuiltinTasksAreSafe(t *testing.T) {
 					if strings.Contains(a, "{project}") {
 						t.Errorf("%s/%s: the built-in tasks must not depend on files of a project: %v", s.ID, id, args)
 					}
+				}
+			}
+			for _, it := range tc.Items {
+				if !it.Flow && it.Problem == "" && it.Command == "" {
+					t.Errorf("%s/%s: no command text for the person", s.ID, it.ID)
 				}
 			}
 			for _, group := range tc.Items {
@@ -331,4 +337,11 @@ func tasksText(loaded tasks.Loaded, id string) string {
 		}
 	}
 	return ""
+}
+
+func TestListIsNeverNil(t *testing.T) {
+	empty := fstest.MapFS{}
+	if list := List(empty, "", "linux"); list == nil || len(list) != 0 {
+		t.Fatalf("%#v", list)
+	}
 }

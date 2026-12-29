@@ -8,6 +8,7 @@ Runs the tasks of a project in a window of its own: build, test, commit, publish
   projects are independent, and a project has at most one window.
 - **Tasks are folders.** A project has a folder `.tasks`; in it every task has a folder with a `task.json`
   (a command, a title, a group). The format is in [docs/FORMAT.md](docs/FORMAT.md). Tasks can be checked into Git with the project.
+- **Toolchains.** Ready-made tasks and flows for Git and Go are added to a project with the button "Toolchain …". You see what they run before anything is written, and a task that the project has already is never changed.
 - **Groups have colors**, so that "Check", "Build" and "Publish" can be told apart at a glance.
 - **Output in the window**, with a status line (running, finished in 12 s, failed with code 2) and a button to cancel.
 - **Asks before it runs.** The first run of the tasks of a project, and every run after `.tasks` changed, needs your "yes".

@@ -196,82 +196,12 @@ func Load(path, goos string) Loaded {
 	}
 	info.Color = colorOr(pj.Color, info.Name, 0)
 	// the tasks: one folder each, with task.json
-	entries, err := os.ReadDir(root)
+	list, err := readTasks(root, abs, goos, &out)
 	if err != nil {
 		out.Info = info
 		return out
 	}
-	for _, entry := range entries {
-		if !entry.IsDir() || strings.HasPrefix(entry.Name(), ".") || len(info.Tasks) >= MaxTasks {
-			continue
-		}
-		id := entry.Name()
-		data, err := readSmall(filepath.Join(root, id, "task.json"))
-		if err != nil {
-			if os.IsNotExist(err) {
-				continue // a folder without task.json is no task
-			}
-			info.Tasks = append(info.Tasks, Task{ID: id, Title: id, Problem: "badJson", Detail: err.Error()})
-			continue
-		}
-		var tf taskFile
-		task := Task{ID: id, Fields: []Field{}, Steps: []string{}}
-		if err := json.Unmarshal(data, &tf); err != nil {
-			task.Title, task.Problem, task.Detail = id, "badJson", err.Error()
-			info.Tasks = append(info.Tasks, task)
-			continue
-		}
-		task.Title = strings.TrimSpace(tf.Title)
-		if task.Title == "" {
-			task.Title = id
-		}
-		task.Description = strings.TrimSpace(tf.Description)
-		task.Group = normalizeGroup(tf.Group)
-		task.Order = tf.Order
-		task.Auto = tf.Auto && len(tf.Steps) == 0
-		var args []string
-		var problem string
-		if len(tf.Steps) > 0 {
-			// a flow: the tasks that it runs one after the other; it has no command, fields or environment of its own
-			for _, step := range tf.Steps {
-				task.Steps = append(task.Steps, strings.TrimSpace(step))
-			}
-			if len(tf.Command) > 0 && string(tf.Command) != "null" || len(tf.Fields) > 0 || len(tf.Env) > 0 {
-				problem, task.Detail = "badSteps", "a task with steps has no command, fields or env: it takes them from its steps"
-			}
-		} else {
-			args, problem = commandFor(tf.Command, goos)
-		}
-		if problem == "" && tf.When != nil {
-			if detail := checkWhen(tf.When); detail != "" {
-				problem, task.Detail = "badWhen", detail
-			} else {
-				task.Blocked, task.BlockedPath = blockedBy(tf.When, abs)
-			}
-		}
-		if problem == "" && len(task.Steps) == 0 {
-			if fields, detail := checkFields(tf.Fields); detail != "" {
-				problem, task.Detail = "badFields", detail
-			} else {
-				task.Fields = fields
-			}
-		}
-		var env []string
-		if problem == "" && len(task.Steps) == 0 {
-			var detail string
-			if env, detail = checkEnv(tf.Env); detail != "" {
-				problem, task.Detail = "badEnv", detail
-			}
-		}
-		if problem != "" {
-			task.Problem = problem
-		} else if len(task.Steps) == 0 {
-			task.Command = displayCommand(args)
-			out.Commands[id] = args
-			out.Env[id] = env
-		}
-		info.Tasks = append(info.Tasks, task)
-	}
+	info.Tasks = list
 	checkFlows(info.Tasks)
 	sort.SliceStable(info.Tasks, func(i, j int) bool {
 		a, b := info.Tasks[i], info.Tasks[j]
@@ -287,6 +217,94 @@ func Load(path, goos string) Loaded {
 	info.HasTasks = len(info.Tasks) > 0
 	out.Info = info
 	return out
+}
+
+// readTasks reads the tasks in the folder .tasks (root) of the project abs: not yet looked at as a whole (checkFlows).
+// The commands and environments of tasks that can run are put into out.
+func readTasks(root, abs, goos string, out *Loaded) ([]Task, error) {
+	entries, err := os.ReadDir(root)
+	if err != nil {
+		return nil, err
+	}
+	var list []Task
+	for _, entry := range entries {
+		if !entry.IsDir() || strings.HasPrefix(entry.Name(), ".") || len(list) >= MaxTasks {
+			continue
+		}
+		id := entry.Name()
+		data, err := readSmall(filepath.Join(root, id, "task.json"))
+		if err != nil {
+			if os.IsNotExist(err) {
+				continue // a folder without task.json is no task
+			}
+			list = append(list, Task{ID: id, Title: id, Problem: "badJson", Detail: err.Error()})
+			continue
+		}
+		task, args, env := parseTask(id, data, goos, abs)
+		if task.Problem == "" && len(task.Steps) == 0 {
+			out.Commands[id] = args
+			out.Env[id] = env
+		}
+		list = append(list, task)
+	}
+	return list, nil
+}
+
+// parseTask reads one task.json (data) of the task with this id in the project abs. A task with a problem has Problem
+// and Detail; one that can run as a program also gives its command words and environment.
+func parseTask(id string, data []byte, goos, abs string) (task Task, args []string, env []string) {
+	var tf taskFile
+	task = Task{ID: id, Fields: []Field{}, Steps: []string{}}
+	if err := json.Unmarshal(data, &tf); err != nil {
+		task.Title, task.Problem, task.Detail = id, "badJson", err.Error()
+		return task, nil, nil
+	}
+	task.Title = strings.TrimSpace(tf.Title)
+	if task.Title == "" {
+		task.Title = id
+	}
+	task.Description = strings.TrimSpace(tf.Description)
+	task.Group = normalizeGroup(tf.Group)
+	task.Order = tf.Order
+	task.Auto = tf.Auto && len(tf.Steps) == 0
+	var problem string
+	if len(tf.Steps) > 0 {
+		// a flow: the tasks that it runs one after the other; it has no command, fields or environment of its own
+		for _, step := range tf.Steps {
+			task.Steps = append(task.Steps, strings.TrimSpace(step))
+		}
+		if len(tf.Command) > 0 && string(tf.Command) != "null" || len(tf.Fields) > 0 || len(tf.Env) > 0 {
+			problem, task.Detail = "badSteps", "a task with steps has no command, fields or env: it takes them from its steps"
+		}
+	} else {
+		args, problem = commandFor(tf.Command, goos)
+	}
+	if problem == "" && tf.When != nil {
+		if detail := checkWhen(tf.When); detail != "" {
+			problem, task.Detail = "badWhen", detail
+		} else {
+			task.Blocked, task.BlockedPath = blockedBy(tf.When, abs)
+		}
+	}
+	if problem == "" && len(task.Steps) == 0 {
+		if fields, detail := checkFields(tf.Fields); detail != "" {
+			problem, task.Detail = "badFields", detail
+		} else {
+			task.Fields = fields
+		}
+	}
+	if problem == "" && len(task.Steps) == 0 {
+		var detail string
+		if env, detail = checkEnv(tf.Env); detail != "" {
+			problem, task.Detail = "badEnv", detail
+		}
+	}
+	if problem != "" {
+		task.Problem = problem
+	} else if len(task.Steps) == 0 {
+		task.Command = displayCommand(args)
+	}
+	return task, args, env
 }
 
 // commandFor takes the command of a task.json: a list of words, or an object with a list for each system

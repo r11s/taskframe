@@ -37,6 +37,20 @@ func (t *TaskService) AddToolchain(project, id string, ids []string) app.AddResu
 	return t.svc.AddToolchain(project, id, ids)
 }
 
+func (t *TaskService) TaskSource(project, id string) app.SourceResult {
+	return t.svc.TaskSource(project, id)
+}
+
+func (t *TaskService) CheckTask(project, id, text string, isNew bool) app.CheckResult {
+	return t.svc.CheckTask(project, id, text, isNew)
+}
+
+func (t *TaskService) SaveTask(project, id, text string, isNew bool) app.Result {
+	return t.svc.SaveTask(project, id, text, isNew)
+}
+
+func (t *TaskService) DeleteTask(project, id string) app.Result { return t.svc.DeleteTask(project, id) }
+
 func (t *TaskService) Variables(project string) map[string]string { return t.svc.Variables(project) }
 
 func (t *TaskService) Choices(project, id, field string) app.ChoicesResult {

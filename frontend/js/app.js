@@ -2,10 +2,12 @@
 // The page is built by view.js, the state of tasks comes from model.js and output.js, Go is reached through backend.js.
 
 import * as backend from "./backend.js";
+import { renderEditorBody, renderEditorId } from "./editor.js";
+import { emptyForm, fromText, sameData, slugify, toObject, toText, uniqueId, validId } from "./taskform.js";
 import { language, t } from "./i18n.js";
 import { OutputBuffer } from "./output.js";
-import { agoParts, autoDue, formatStamp, defaultValues, fillVariables, hasVariables, endStatus, firstMissing, groupTasks, markOf, neighbourVisible, openGroups, pickTask, projectOfSearch, projectUrl, seqStatus, showCommand, visibleTasks, visualOrder } from "./model.js";
-import { blockedText, fieldId, groupVars, MARKS, problemText, renderFields, renderList, renderRecent, renderSteps, setFieldsDisabled, setProjectColors, statusLine, updateSteps } from "./view.js";
+import { agoParts, autoDue, tcAddIds, tcCounts, tcDefaultChosen, tcText, tcToggle, formatStamp, defaultValues, fillVariables, hasVariables, endStatus, firstMissing, groupTasks, markOf, neighbourVisible, openGroups, pickTask, projectOfSearch, projectUrl, seqStatus, showCommand, visibleTasks, visualOrder } from "./model.js";
+import { blockedText, fieldId, groupVars, MARKS, problemText, renderFields, renderList, renderRecent, renderSteps, renderToolchainPlan, renderToolchains, setFieldsDisabled, setProjectColors, statusLine, updateSteps } from "./view.js";
 
 const $ = id => document.getElementById(id);
 
@@ -22,6 +24,7 @@ const state = {
   seqIndex: 0,       // the step that runs, and how many there are
   seqTotal: 0,
   cancelling: false,
+  edit: null,        // the task in the editor (see openEditor), or null
   startedAt: 0,
   tasks: new Map(),  // id -> { out, live (OutputBuffers), status, values (the inputs), shown (the command as it ran) }
   vars: {},          // the values of the variables for the defaults ({date} ...)
@@ -32,6 +35,15 @@ const state = {
   flowKey: "",       // the same for the steps of the selected flow
   ticker: 0,
   repaint: 0,
+};
+
+// The dialog "Add a toolchain".
+const toolchain = {
+  list: [],          // the toolchains (backend.toolchains)
+  selected: "",      // the id that is chosen
+  plan: null,        // what adding it would do (backend.toolchainPlan)
+  chosen: new Set(), // the ids that are ticked
+  token: 0,          // counts the readings, so that a late answer for another toolchain is ignored
 };
 
 const taskState = id => {
@@ -142,6 +154,8 @@ const agoText = at => { const [key, n] = agoParts(Date.now() - at); return t(key
 function setView(name) {
   document.body.dataset.view = name;
   $("reload").hidden = name !== "tasks" && name !== "empty";
+  $("add-toolchain").hidden = name !== "tasks" && name !== "empty";
+  $("new-task").hidden = name !== "tasks" && name !== "empty";
 }
 
 function setTexts() {
@@ -155,6 +169,28 @@ function setTexts() {
   $("empty-text").textContent = t("noTasksText");
   $("empty-more").textContent = t("noTasksMore");
   $("create-example").textContent = t("createExample");
+  $("add-toolchain").textContent = t("addToolchain");
+  $("add-toolchain").title = t("addToolchainTitle");
+  $("empty-toolchain").textContent = t("addToolchain");
+  $("empty-toolchain").title = t("addToolchainTitle");
+  $("new-task").textContent = t("newTask");
+  $("new-task").title = t("newTaskTitle");
+  $("empty-new").textContent = t("newTask");
+  $("empty-new").title = t("newTaskTitle");
+  $("edit-task").textContent = t("editTask");
+  $("edit-task").title = t("editTaskTitle");
+  $("tab-form").textContent = t("editTabForm");
+  $("tab-json").textContent = t("editTabJson");
+  $("editor-save").textContent = t("editSave");
+  $("editor-cancel").textContent = t("cancel");
+  $("editor-delete").textContent = t("editDelete");
+  $("tc-title").textContent = t("tcTitle");
+  $("tc-intro").textContent = t("tcIntro");
+  $("tc-all").textContent = t("tcAll");
+  $("tc-none").textContent = t("tcNoneTicked");
+  $("tc-note").textContent = t("tcNote");
+  $("tc-cancel").textContent = t("cancel");
+  $("tc-add").textContent = t("tcAdd");
   $("empty-example").textContent = '{\n  "title": "Test",\n  "group": "Check",\n  "command": ["go", "test", "./..."]\n}\n';
   $("start").textContent = t("start");
   $("cancel").textContent = t("cancel");
@@ -190,6 +226,10 @@ async function load(first = false) {
     $("head-path").textContent = state.path;
     setView("error");
     $("error-text").textContent = errorText(info.err, "");
+    return;
+  }
+  if (state.edit) { // the editor is open: the project is read again when it closes
+    state.info = info;
     return;
   }
   const key = JSON.stringify(info);
@@ -282,6 +322,7 @@ function renderTask() {
   $("cancel").hidden = !state.busy;
   $("cancel").disabled = state.cancelling;
   $("clear").disabled = state.busy;
+  $("edit-task").disabled = state.busy;
   renderOutput();
   renderStatus();
 }
@@ -572,10 +613,328 @@ async function handleOpen(result) {
 const openPath = async path => handleOpen(await backend.openProject(path));
 const chooseProject = async () => handleOpen(await backend.chooseProject());
 
+// --- Toolchains ---
+
+function showToolchain() {
+  const { list, selected, plan, chosen } = toolchain;
+  renderToolchains($("tc-list"), list, selected, language, pickToolchain);
+  const current = list.find(tc => tc.id === selected);
+  $("tc-desc").textContent = current ? tcText(current.description, language) : "";
+  $("tc-summary").className = "";
+  if (!plan) {
+    $("tc-plan").replaceChildren(t(list.length ? "tcLoading" : "tcNone"));
+    $("tc-summary").textContent = "";
+    $("tc-add").disabled = true;
+    return;
+  }
+  renderToolchainPlan($("tc-plan"), plan, chosen, (id, on) => {
+    toolchain.chosen = tcToggle(toolchain.chosen, id, on);
+    showToolchain();
+  });
+  const counts = tcCounts(plan, chosen);
+  $("tc-summary").textContent = counts.add > 1 ? t("tcSummary", counts.add) : counts.add === 1 ? t("tcSummaryOne") : t("tcSummaryNothing");
+  if (counts.same + counts.different > 0) $("tc-summary").textContent += " " + t("tcExisting", counts.same + counts.different, counts.different);
+  $("tc-add").disabled = counts.add === 0;
+}
+
+function toolchainError(code, detail) {
+  $("tc-summary").textContent = errorText(code, detail);
+  $("tc-summary").className = "failed";
+}
+
+async function pickToolchain(id) {
+  const token = ++toolchain.token;
+  toolchain.selected = id;
+  toolchain.plan = null;
+  toolchain.chosen = new Set();
+  showToolchain();
+  const result = await backend.toolchainPlan(state.path, id);
+  if (token !== toolchain.token) return; // the person chose another one meanwhile
+  if (result.err) {
+    toolchainError(result.err, result.detail);
+    return;
+  }
+  toolchain.plan = result.plan;
+  toolchain.chosen = tcDefaultChosen(result.plan);
+  showToolchain();
+}
+
+async function openToolchains() {
+  const dialog = $("tc");
+  if (dialog.open) return;
+  toolchain.list = [];
+  toolchain.selected = "";
+  toolchain.plan = null;
+  toolchain.chosen = new Set();
+  toolchain.token++;
+  showToolchain();
+  dialog.showModal();
+  toolchain.list = (await backend.toolchains()) ?? [];
+  const first = toolchain.list.find(tc => !tc.problem);
+  if (!first) {
+    showToolchain();
+    return;
+  }
+  await pickToolchain(first.id);
+}
+
+async function addToolchain() {
+  const { plan, selected, chosen } = toolchain;
+  if (!plan) return;
+  $("tc-add").disabled = true;
+  const result = await backend.addToolchain(state.path, selected, tcAddIds(plan, chosen));
+  if (result.err) {
+    toolchainError(result.err, result.detail);
+    $("tc-add").disabled = false;
+    return;
+  }
+  $("tc").close();
+  const added = result.result.added.length;
+  const skipped = result.result.skipped.length;
+  showMessage(added === 0 ? t("tcAddedNothing") : skipped > 0 ? t("tcAddedSkipped", added, skipped) : added === 1 ? t("tcAddedOne") : t("tcAdded", added));
+  await load();
+}
+
+// --- The editor of a task ---
+
+// askConfirm shows a question with two buttons; true when the person says yes. danger: the yes button is red.
+function askConfirm(title, text, yes, danger = false) {
+  $("ask-title").textContent = title;
+  $("ask-text").textContent = text;
+  $("ask-ok").textContent = yes;
+  $("ask-ok").className = danger ? "danger" : "";
+  $("ask-cancel").textContent = t("cancel");
+  const dialog = $("ask");
+  dialog.returnValue = "";
+  dialog.showModal();
+  return new Promise(resolve => dialog.addEventListener("close", () => resolve(dialog.returnValue === "yes"), { once: true }));
+}
+
+const editorText = () => (state.edit.tab === "json" ? state.edit.text : toText(state.edit.form));
+
+function editorObject() {
+  try { return JSON.parse(editorText()); } catch { return null; }
+}
+
+// The person changed something that is not yet saved? A new task counts as changed once it has a title or text.
+function editorDirty() {
+  const edit = state.edit;
+  const now = editorObject();
+  if (edit.isNew) return now !== null && !sameData(now, { title: "" });
+  if (now !== null && edit.original !== null) return !sameData(now, edit.original);
+  return editorText() !== edit.originalText;
+}
+
+// What is wrong that Go need not be asked: the name and the title, the text that is no JSON.
+function editorLocalProblem() {
+  const edit = state.edit;
+  if (edit.isNew) {
+    if (edit.id.trim() === "") return t("editNeedId");
+    if (!validId(edit.id)) return t("err_badId");
+    if (taskById(edit.id)) return t("err_exists");
+  }
+  if (edit.tab === "json") {
+    try { JSON.parse(edit.text); } catch (error) { return t("editJsonBad", error.message); }
+  } else if (edit.form.title.trim() === "") {
+    return t("editNeedTitle");
+  }
+  return "";
+}
+
+function setEditorStatus(text, cls) {
+  $("editor-status").textContent = text;
+  $("editor-status").className = cls;
+}
+
+function updateEditorButtons() {
+  const edit = state.edit;
+  $("editor-save").disabled = !(edit.check?.valid && !edit.checking && editorDirty() && !editorLocalProblem());
+  $("editor-delete").hidden = edit.isNew;
+}
+
+async function runEditorCheck() {
+  const edit = state.edit;
+  if (!edit) return;
+  const token = ++edit.token;
+  const local = editorLocalProblem();
+  if (local) {
+    edit.check = null;
+    edit.checking = false;
+    setEditorStatus(local, "bad");
+    updateEditorButtons();
+    return;
+  }
+  edit.checking = true;
+  setEditorStatus(t("editChecking"), "");
+  updateEditorButtons();
+  const result = await backend.checkTask(state.path, edit.id, editorText(), edit.isNew);
+  if (state.edit !== edit || token !== edit.token) return; // the person went on typing, or left
+  edit.checking = false;
+  edit.check = result.err ? null : result.check;
+  if (result.err) {
+    setEditorStatus(errorText(result.err, result.detail), "bad");
+  } else {
+    const c = result.check;
+    if (c.breaks?.length) setEditorStatus(t("editBreaks", c.breaks.join(", ")), "bad");
+    else if (!c.valid) setEditorStatus(problemText({ problem: c.problem, detail: c.detail }), "bad");
+    else if (c.warn === "noCommand") setEditorStatus(t("editWarnNoCommand"), "");
+    else setEditorStatus(c.command ? t("editOk", c.command) : t("editOkFlow"), "ok");
+  }
+  updateEditorButtons();
+}
+
+let checkTimer = 0;
+function scheduleEditorCheck() {
+  clearTimeout(checkTimer);
+  if (state.edit) state.edit.checking = true;
+  updateEditorButtons();
+  checkTimer = setTimeout(runEditorCheck, 250);
+}
+
+function editorChanged() {
+  const edit = state.edit;
+  if (edit.isNew && !edit.idTouched && edit.tab === "form") { // the name follows the title until the person writes one
+    edit.id = edit.form.title.trim() ? uniqueId(slugify(edit.form.title), new Set(state.info.tasks.map(task => task.id))) : "";
+    const field = $("ed-id");
+    if (field) field.value = edit.id;
+  }
+  scheduleEditorCheck();
+}
+
+function drawEditor() {
+  const edit = state.edit;
+  $("editor-title").textContent = t(edit.isNew ? "editHeadNew" : "editHeadOld") + (edit.isNew || !taskById(edit.id) ? "" : `: ${titleOf(edit.id)}`);
+  $("tab-form").setAttribute("aria-selected", String(edit.tab === "form"));
+  $("tab-json").setAttribute("aria-selected", String(edit.tab === "json"));
+  const env = {
+    groups: [...new Set(state.info.groups.map(group => group.name).filter(Boolean))],
+    tasks: state.info.tasks.filter(task => !isFlow(task) && task.id !== edit.id).map(task => ({ id: task.id, title: task.title })),
+    changed: editorChanged,
+    rebuild: selector => { drawEditor(); if (selector) $("editor-body").querySelector(selector)?.focus(); editorChanged(); },
+  };
+  renderEditorId($("editor-id"), edit, env);
+  renderEditorBody($("editor-body"), edit, env);
+}
+
+async function openEditor(id) {
+  if (state.edit) return;
+  if (state.busy) {
+    showMessage(errorText("busy", ""));
+    return;
+  }
+  let form = emptyForm();
+  let text = "";
+  let tab = "form";
+  let note = "";
+  let original = null;
+  if (id) {
+    const source = await backend.taskSource(state.path, id);
+    if (source.err) {
+      showMessage(errorText(source.err, source.detail));
+      return;
+    }
+    text = source.text;
+    try { original = JSON.parse(text); } catch { original = null; }
+    const parsed = fromText(text);
+    if (parsed.error) {
+      tab = "json";
+      note = parsed.error;
+    } else {
+      form = parsed.form;
+      original = toObject(form); // the file as the form writes it: "no change" means the same as that
+    }
+  } else {
+    form.group = taskById(state.selected)?.group ?? "";
+  }
+  state.edit = { id: id ?? "", isNew: !id, tab, form, text, original, originalText: text, idTouched: false, token: 0, check: null, checking: false };
+  showMessage(note ? t("editFormCannot", note) : "");
+  setView("edit");
+  drawEditor();
+  $("editor-body").querySelector("input, textarea")?.focus();
+  runEditorCheck();
+}
+
+// closeEditor shows the tasks again (read anew: the file may have changed).
+async function closeEditor() {
+  clearTimeout(checkTimer);
+  state.edit = null;
+  state.infoKey = "";
+  await load();
+}
+
+// cancelEditor leaves the editor; with changes it asks first. true when it left.
+async function cancelEditor() {
+  if (!state.edit) return true;
+  if (editorDirty() && !(await askConfirm(t("editDiscardTitle"), t("editDiscardText"), t("editDiscard"), true))) return false;
+  showMessage("");
+  await closeEditor();
+  return true;
+}
+
+async function switchEditorTab(tab) {
+  const edit = state.edit;
+  if (!edit || edit.tab === tab) return;
+  if (tab === "json") {
+    const result = await backend.checkTask(state.path, edit.id || "x", editorText(), edit.isNew);
+    edit.text = result.check?.text || JSON.stringify(editorObject() ?? {}, null, 2) + "\n";
+    edit.tab = "json";
+  } else {
+    const parsed = fromText(edit.text);
+    if (parsed.error) {
+      setEditorStatus(t("editFormCannot", parsed.error), "bad");
+      return;
+    }
+    edit.form = parsed.form;
+    edit.tab = "form";
+    showMessage("");
+  }
+  drawEditor();
+  runEditorCheck();
+}
+
+async function saveEditor() {
+  const edit = state.edit;
+  if (!edit || $("editor-save").disabled) return;
+  $("editor-save").disabled = true;
+  const result = await backend.saveTask(state.path, edit.id, editorText(), edit.isNew);
+  if (state.edit !== edit) return;
+  if (result.err) {
+    setEditorStatus(errorText(result.err, result.detail), "bad");
+    updateEditorButtons();
+    return;
+  }
+  state.selected = edit.id;
+  remember();
+  await closeEditor();
+  showMessage(t("editSaved"));
+}
+
+async function deleteFromEditor() {
+  const edit = state.edit;
+  if (!edit || edit.isNew) return;
+  if (!(await askConfirm(t("editDeleteTitle"), t("editDeleteText", titleOf(edit.id), edit.id), t("editDelete"), true))) return;
+  const result = await backend.deleteTask(state.path, edit.id);
+  if (state.edit !== edit) return;
+  if (result.err) {
+    setEditorStatus(errorText(result.err, result.detail), "bad");
+    return;
+  }
+  if (state.selected === edit.id) state.selected = "";
+  await closeEditor();
+  showMessage(t("editDeleted"));
+}
+
 // --- Keys ---
 
 function onKey(event) {
-  if (document.body.dataset.view !== "tasks" || $("trust").open) return;
+  if (state.edit && document.body.dataset.view === "edit") {
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") {
+      event.preventDefault();
+      saveEditor();
+    }
+    return;
+  }
+  if (document.body.dataset.view !== "tasks" || $("trust").open || $("tc").open) return;
   if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
     event.preventDefault();
     startTask();
@@ -616,6 +975,26 @@ async function main() {
       renderAll();
     }
   });
+  $("new-task").addEventListener("click", () => openEditor(null));
+  $("empty-new").addEventListener("click", () => openEditor(null));
+  $("edit-task").addEventListener("click", () => { if (state.selected) openEditor(state.selected); });
+  $("tab-form").addEventListener("click", () => switchEditorTab("form"));
+  $("tab-json").addEventListener("click", () => switchEditorTab("json"));
+  $("editor-save").addEventListener("click", saveEditor);
+  $("editor-cancel").addEventListener("click", cancelEditor);
+  $("editor-delete").addEventListener("click", deleteFromEditor);
+  $("ask-ok").addEventListener("click", () => $("ask").close("yes"));
+  $("ask-cancel").addEventListener("click", () => $("ask").close("no"));
+  $("add-toolchain").addEventListener("click", openToolchains);
+  $("empty-toolchain").addEventListener("click", openToolchains);
+  $("tc-cancel").addEventListener("click", () => $("tc").close());
+  $("tc-add").addEventListener("click", addToolchain);
+  $("tc-all").addEventListener("click", () => {
+    if (toolchain.plan) { toolchain.chosen = tcDefaultChosen(toolchain.plan); showToolchain(); }
+  });
+  $("tc-none").addEventListener("click", () => {
+    if (toolchain.plan) { toolchain.chosen = new Set(); showToolchain(); }
+  });
   $("create-example").addEventListener("click", async () => {
     const result = await backend.createExample(state.path);
     showMessage(result.err && result.err !== "exists" ? errorText(result.err, result.detail) : "");
@@ -643,7 +1022,7 @@ async function main() {
   // "5 min ago" gets older.
   setInterval(() => { if (state.info && !state.busy) { renderStatus(); updateFlow(); } }, 30000);
   // The files may have changed while another program was in front.
-  window.addEventListener("focus", () => { if (state.path && !state.busy) { load(); refreshVars(); refreshChoices(); } });
+  window.addEventListener("focus", () => { if (state.path && !state.busy && !state.edit) { load(); refreshVars(); refreshChoices(); } });
 
   state.path = projectOfSearch(location.search);
   if (!state.path) {

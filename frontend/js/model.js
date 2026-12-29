@@ -176,3 +176,70 @@ export const defaultValues = (fields, vars) => Object.fromEntries(fields.map(f =
 // that a command makes when the list is empty. Other choices always have a value.
 export const firstMissing = (fields, values) =>
   fields.find(f => String(values[f.name] ?? "").trim() === "" && (f.type === "choice" ? f.optionsFrom?.length > 0 : f.required)) ?? null;
+
+// --- Toolchains (the dialog "Add a toolchain") ---
+// A plan is what Go says: { items: [{ id, title, description, group, flow, steps, command, problem, status
+// ("new", "same", "different"), needs: [ids of new tasks that a flow brings along] }], newGroups, room }.
+// "chosen" is the set of ids that the person ticked.
+
+// tcText: a text of a toolchain in the language, else English, else "".
+export const tcText = (texts, lang) => (texts && (texts[lang] || texts.en)) || "";
+
+// tcUsable: can this task of a toolchain be added (it is new, and it works on this system)?
+const tcUsable = item => item.status === "new" && !item.problem;
+
+// tcDefaultChosen: at first all new tasks are ticked.
+export const tcDefaultChosen = plan => new Set(plan.items.filter(tcUsable).map(item => item.id));
+
+// tcImplied: the tasks that a ticked flow brings along (they are added even when not ticked themselves).
+export function tcImplied(plan, chosen) {
+  const byId = new Map(plan.items.map(item => [item.id, item]));
+  const out = new Set();
+  for (const id of chosen) {
+    const item = byId.get(id);
+    if (item?.flow && tcUsable(item)) for (const need of item.needs ?? []) out.add(need);
+  }
+  return out;
+}
+
+// tcEffective: everything that would be added: the ticked tasks and what the flows among them bring.
+export function tcEffective(plan, chosen) {
+  const usable = new Set(plan.items.filter(tcUsable).map(item => item.id));
+  const out = new Set([...chosen].filter(id => usable.has(id)));
+  for (const id of tcImplied(plan, chosen)) if (usable.has(id)) out.add(id);
+  return out;
+}
+
+// tcToggle: the set with id ticked or not (a new set).
+export function tcToggle(chosen, id, on) {
+  const next = new Set(chosen);
+  if (on) next.add(id);
+  else next.delete(id);
+  return next;
+}
+
+// tcAddIds: the ids to send to Go, in the order of the plan.
+export const tcAddIds = (plan, chosen) => plan.items.filter(item => tcEffective(plan, chosen).has(item.id)).map(item => item.id);
+
+// tcGroups: the tasks of the plan by group, in the order of the plan.
+export function tcGroups(plan) {
+  const groups = [];
+  for (const item of plan.items) {
+    let group = groups.find(g => g.name === item.group);
+    if (!group) groups.push((group = { name: item.group, items: [] }));
+    group.items.push(item);
+  }
+  return groups;
+}
+
+// tcCounts: how many tasks would be added, are there already (same), or are there in another form (different).
+export function tcCounts(plan, chosen) {
+  const count = status => plan.items.filter(item => item.status === status).length;
+  return { add: tcEffective(plan, chosen).size, same: count("same"), different: count("different") };
+}
+
+// tcSteps: the titles of the steps of a flow, in order (an id that the plan does not know is shown as it is).
+export function tcSteps(plan, item) {
+  const byId = new Map(plan.items.map(i => [i.id, i]));
+  return (item.steps ?? []).map(id => byId.get(id)?.title ?? id);
+}
