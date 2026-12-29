@@ -6,7 +6,9 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
+	"time"
 
 	"taskframe/internal/store"
 )
@@ -90,5 +92,25 @@ func TestVariablesWithRealGit(t *testing.T) {
 	v := s.Variables(abs)
 	if v["branch"] != "work" || v["git.count"] != "3" || v["git.files"] != "one.txt, .tasks/, sub/" {
 		t.Errorf("real Git: %v", v)
+	}
+}
+
+func TestStardateAndProjectName(t *testing.T) {
+	s := New(Config{Memory: store.New(t.TempDir())})
+	project := filepath.Join(t.TempDir(), "my-project")
+	write(t, filepath.Join(project, ".tasks", "project.json"), `{"name":"Named"}`)
+	v := s.Variables(project)
+	if want := time.Now().Format("2006") + "."; !strings.HasPrefix(v["stardate"], want) || len(v["stardate"]) != 8 {
+		t.Errorf("stardate: %q", v["stardate"])
+	}
+	if v["projectname"] != "Named" {
+		t.Errorf("projectname: %q", v["projectname"])
+	}
+	plain := filepath.Join(t.TempDir(), "folder-name")
+	if err := os.MkdirAll(plain, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if v := s.Variables(plain); v["projectname"] != "folder-name" {
+		t.Errorf("projectname without project.json: %q", v["projectname"])
 	}
 }

@@ -1,6 +1,6 @@
 {
   "title": "Commit",
-  "description": "Saves what was added as one commit. The message is made for you from the date and the changed files; change it as you like. Nothing added: Git says so, and nothing happens.",
+  "description": "Saves what was added as one commit. The message is made for you from the stardate, the time, the project and the branch; change it as you like. Nothing added: Git says so, and nothing happens.",
   "group": "Git/Commit",
   "order": 2,
   "command": ["git", "commit", "-m", "{message}"],
@@ -10,7 +10,7 @@
       "label": "Message",
       "required": true,
       "placeholder": "What changed?",
-      "default": "{date} {time} {git.files}"
+      "default": "Sternzeit {stardate} · {time} · {projectname} @ {branch}"
     }
   ],
   "when": {

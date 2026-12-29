@@ -42,6 +42,15 @@ func TestProjectVariables(t *testing.T) {
 	if plain["date"] != "2026-12-29" || plain["time"] != "14:03" || plain["datetime"] != "2026-12-29 14:03" || plain["branch"] != "" || plain["git.files"] != "" {
 		t.Errorf("without Git: %v", plain)
 	}
+	if plain["stardate"] != "2026.363" {
+		t.Errorf("stardate: %q", plain["stardate"])
+	}
+	if got := Variables(time.Date(2028, 12, 31, 8, 0, 0, 0, time.Local), nil)["stardate"]; got != "2028.366" {
+		t.Errorf("stardate in a leap year: %q", got)
+	}
+	if got := Variables(time.Date(2027, 1, 5, 8, 0, 0, 0, time.Local), nil)["stardate"]; got != "2027.005" {
+		t.Errorf("stardate early in the year: %q", got)
+	}
 	fake := func(args ...string) (string, error) {
 		switch args[0] {
 		case "symbolic-ref":

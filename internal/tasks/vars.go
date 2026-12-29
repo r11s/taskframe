@@ -12,16 +12,18 @@ import (
 const maxNamedFiles = 4
 
 // Variables makes the values of the variables that the default of a text field may use: {date}, {time},
-// {datetime}, {branch}, {git.count}, {git.files}. git runs a Git command in the project and gives its output; it is nil
+// {datetime}, {stardate}, {branch}, {git.count}, {git.files} ({projectname} is added by the service). git runs a Git command in the project and gives its output; it is nil
 // when Git must not be asked (then only the date and the time are filled in).
 func Variables(now time.Time, git func(args ...string) (string, error)) map[string]string {
 	vars := map[string]string{
-		"date":      now.Format("2006-01-02"),
-		"time":      now.Format("15:04"),
-		"datetime":  now.Format("2006-01-02 15:04"),
-		"branch":    "",
-		"git.count": "",
-		"git.files": "",
+		"date":        now.Format("2006-01-02"),
+		"time":        now.Format("15:04"),
+		"datetime":    now.Format("2006-01-02 15:04"),
+		"stardate":    fmt.Sprintf("%d.%03d", now.Year(), now.YearDay()),
+		"branch":      "",
+		"git.count":   "",
+		"git.files":   "",
+		"projectname": "",
 	}
 	if git == nil {
 		return vars

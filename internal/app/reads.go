@@ -12,7 +12,7 @@ import (
 )
 
 // Variables gives the values of the variables for a project ({date}, {time}, {datetime}, {branch}, {git.count},
-// {git.files}). date and time are always there. The values from Git only when the project is allowed to run things:
+// {git.files}, {stardate}, {projectname}). date, time, stardate and projectname are always there. The values from Git only when the project is allowed to run things:
 // Git can run programs that a repository names in its own configuration, and a project that was never allowed must not
 // get that for free.
 func (s *Service) Variables(project string) map[string]string {
@@ -28,7 +28,11 @@ func (s *Service) Variables(project string) map[string]string {
 	if s.trustStatus(abs) != "" {
 		git = nil
 	}
-	return tasks.Variables(time.Now(), git)
+	vars := tasks.Variables(time.Now(), git)
+	if name, _, ok := tasks.ProjectHead(abs); ok {
+		vars["projectname"] = name
+	}
+	return vars
 }
 
 // ChoicesResult is the answer of Choices. Err is "" or "notFound", "noField", "untrusted" (Detail "new" or "changed"),

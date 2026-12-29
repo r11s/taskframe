@@ -186,9 +186,11 @@ The `default` of a text field can use these variables. The window fills them in 
 | `{branch}` | The name of the branch (empty on a detached HEAD or without Git). |
 | `{git.count}` | The number of changed files (new, changed, added, deleted). |
 | `{git.files}` | The names of the changed files, the first four: `app.js, view.js, style.css, a.go +3`. |
+| `{stardate}` | The year and the day of the year, like a stardate: `2026.363` (29 December 2026). |
+| `{projectname}` | The name of the project (from `project.json`, else the name of the folder). |
 
 ```json
-{ "name": "message", "label": "Message", "required": true, "default": "{date} {time} {git.files}" }
+{ "name": "message", "label": "Message", "required": true, "default": "Sternzeit {stardate} · {time} · {projectname} @ {branch}" }
 ```
 
 - Something unknown in braces stays as it is. When a variable is empty, no extra blank is left.
