@@ -1,0 +1,11 @@
+{
+  "name": { "de": "Go", "en": "Go" },
+  "description": {
+    "de": "Prüfen, Testen und Bauen eines Go-Projekts mit go vet, go test, gofmt und go build, und der Ablauf Go prüfen.",
+    "en": "Checking, testing and building a Go project with go vet, go test, gofmt and go build, and the flow Check Go."
+  },
+  "version": 1,
+  "groups": [
+    { "name": "Go", "color": "#007c89" }
+  ]
+}

@@ -9,6 +9,7 @@ import (
 
 	"taskframe/internal/app"
 	"taskframe/internal/tasks"
+	"taskframe/internal/toolchain"
 )
 
 // TaskService is the service that Wails offers to the user interface.
@@ -25,6 +26,16 @@ func (t *TaskService) Recent() []app.RecentEntry { return t.svc.Recent() }
 func (t *TaskService) Trust(project string) app.Result { return t.svc.Trust(project) }
 
 func (t *TaskService) CreateExample(project string) app.Result { return t.svc.CreateExample(project) }
+
+func (t *TaskService) Toolchains() []toolchain.Summary { return t.svc.Toolchains() }
+
+func (t *TaskService) ToolchainPlan(project, id string) app.PlanResult {
+	return t.svc.ToolchainPlan(project, id)
+}
+
+func (t *TaskService) AddToolchain(project, id string, ids []string) app.AddResult {
+	return t.svc.AddToolchain(project, id, ids)
+}
 
 func (t *TaskService) Variables(project string) map[string]string { return t.svc.Variables(project) }
 

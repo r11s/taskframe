@@ -1,0 +1,15 @@
+{
+  "name": { "de": "Git", "en": "Git" },
+  "description": {
+    "de": "Status, Änderungen, Commit, Branches und Verbindung zu GitHub. Mit den Abläufen Speichern, Speichern und Senden und Mit GitHub verbinden.",
+    "en": "Status, changes, commit, branches and the connection to GitHub, with the flows Save, Save and push and Connect to GitHub."
+  },
+  "version": 1,
+  "groups": [
+    { "name": "Git", "color": "#8250a8" },
+    { "name": "Git/Settings", "collapsed": true },
+    { "name": "Git/Status", "collapsed": true },
+    { "name": "Git/Commit" },
+    { "name": "Git/Branches" }
+  ]
+}

@@ -269,6 +269,52 @@ typed once, in the place where it belongs.
 - Text that is not UTF-8 is read as code page 850 on Windows (the console of cmd) and as Latin-1 elsewhere.
   A PowerShell script writes UTF-8 after `[Console]::OutputEncoding = [Text.Encoding]::UTF8`.
 
+## Toolchains
+
+A toolchain is a set of ready-made tasks and flows for one tool (Git, Go, ...). It is a template: it is copied into
+`.tasks` of a project, and after that the tasks are ordinary tasks of the project that you can change. A toolchain
+is a folder in the same format as `.tasks`:
+
+```
+git/
+  toolchain.json
+  tasks/
+    git-status/task.json
+    git-save/task.json
+    ...
+```
+
+`toolchain.json`:
+
+```json
+{
+  "name": { "de": "Git", "en": "Git" },
+  "description": { "de": "…", "en": "…" },
+  "version": 1,
+  "groups": [
+    { "name": "Git", "color": "#8250a8" },
+    { "name": "Git/Settings", "collapsed": true }
+  ]
+}
+```
+
+`name.en` and `version` (1 or more) are required. `groups` are the groups that the tasks use; they are written to
+`project.json` of the project when a task of that group is added (a group that the project lists already is not
+touched). The tasks are read with the same rules as in a project; a flow may name only tasks of the same toolchain.
+
+Some toolchains come with the program. Your own are in the folder `toolchains` in `~/.taskframe`, each in a folder of
+its own. A name that a built-in toolchain has is not used again.
+
+Adding a toolchain follows these rules:
+
+- A task that the project has already is never changed. Same content: nothing to do. Other content: it stays as
+  it is (it is yours now); a flow of the toolchain then uses your task.
+- A flow brings the tasks it needs along, unless the project has a task with that name.
+- Everything is written below `.tasks` only, each file whole and with LF line ends. When the project does not
+  load cleanly afterwards, everything that was written is taken back.
+- A project that was allowed before stays allowed after TaskFrame wrote the tasks; a project that was not allowed
+  is asked as before; a change made by someone else is asked again.
+
 ## Permission
 
 A task runs programs, and a project folder can come from anywhere. So TaskFrame asks before the first run of the

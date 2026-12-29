@@ -53,6 +53,7 @@ npm test          # the logic of the page, needs only Node
 | --- | --- |
 | `cmd/taskframe/` | the program: `main.go` puts the parts together, `service.go` is the Wails service the page calls, the version, the icon of the `.exe` (`rsrc_windows_amd64.syso`) |
 | `internal/tasks/` | the model: reads `.tasks` (project, groups, tasks, commands), checks the inputs, variables, lists of choices, the fingerprint of `.tasks` |
+| `internal/toolchain/` | ready-made tasks for a tool (Git, Go) that can be added to a project; the built-in ones are in `builtin/` |
 | `internal/store/` | what the program remembers: recent projects and what the user allowed |
 | `internal/app/` | the controller: what the page can ask, runs tasks and flows, one window for each project |
 | `internal/proc/` | starting and ending programs (no console window on Windows, ending a task with everything it started) |

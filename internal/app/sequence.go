@@ -1,4 +1,4 @@
-// sequence.go: runs several tasks of a project one after the other (the ticked ones in the list). Everything that can
+// sequence.go: runs several tasks of a project one after the other (the steps of a flow). Everything that can
 // be known beforehand is checked before the first one starts; what can change meanwhile (the condition "when", the
 // permission) is looked at again before each step. The sequence stops at the first step that fails, is cancelled or
 // can not start, and the steps after it do not run.

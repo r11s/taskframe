@@ -141,3 +141,6 @@ func (m *Memory) Trust(project, fingerprint string) error {
 	f.Projects[SameKey(project)] = fingerprint
 	return m.write("trusted.json", f)
 }
+
+// Dir is the folder of the memory ("" when it keeps nothing on disk).
+func (m *Memory) Dir() string { return m.dir }
