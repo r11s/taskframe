@@ -1,0 +1,55 @@
+// service.go: the Wails service. The window calls its methods by name (frontend/js/backend.js: "main.TaskService.Run"
+// and so on), so the type stays here in package main with this name. Every method hands the call on to internal/app,
+// where the work is done. main_test.go checks that no method of app.Service is forgotten.
+
+package main
+
+import (
+	"context"
+
+	"taskframe/internal/app"
+	"taskframe/internal/tasks"
+)
+
+// TaskService is the service that Wails offers to the user interface.
+type TaskService struct {
+	svc *app.Service
+}
+
+func (t *TaskService) Version() string { return t.svc.Version() }
+
+func (t *TaskService) Project(path string) tasks.ProjectInfo { return t.svc.Project(path) }
+
+func (t *TaskService) Recent() []app.RecentEntry { return t.svc.Recent() }
+
+func (t *TaskService) Trust(project string) app.Result { return t.svc.Trust(project) }
+
+func (t *TaskService) CreateExample(project string) app.Result { return t.svc.CreateExample(project) }
+
+func (t *TaskService) Variables(project string) map[string]string { return t.svc.Variables(project) }
+
+func (t *TaskService) Choices(project, id, field string) app.ChoicesResult {
+	return t.svc.Choices(project, id, field)
+}
+
+func (t *TaskService) Run(project, id string, values map[string]string) app.RunResult {
+	return t.svc.Run(project, id, values)
+}
+
+func (t *TaskService) RunMany(project string, ids []string, values map[string]map[string]string) app.RunResult {
+	return t.svc.RunMany(project, ids, values)
+}
+
+func (t *TaskService) Cancel(project string) { t.svc.Cancel(project) }
+
+func (t *TaskService) Attach(ctx context.Context, project, name string) {
+	t.svc.Attach(ctx, project, name)
+}
+
+func (t *TaskService) OpenProject(ctx context.Context, path string) app.OpenResult {
+	return t.svc.OpenProject(ctx, path)
+}
+
+func (t *TaskService) ChooseProject(ctx context.Context) app.OpenResult {
+	return t.svc.ChooseProject(ctx)
+}

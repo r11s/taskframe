@@ -1,5 +1,5 @@
 // backend.js: the only file that knows Wails. All calls to the Go program and all events from it go
-// through here (the Go side is service.go, runner.go and windows.go).
+// through here (the Go side is cmd/taskframe/service.go and internal/app).
 
 import { Call, Events } from "/wails/runtime.js";
 

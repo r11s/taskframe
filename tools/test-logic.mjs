@@ -37,22 +37,31 @@ for (const key of used) ok(key in texts.de, `t("${key}") is used but missing`);
 
 // Texts that are put together: err_<code> for the codes of Go, problem_<code> for the problems of a task.
 const goCodes = new Set();
-for (const file of readdirSync(root).filter(name => name.endsWith(".go") && !name.endsWith("_test.go"))) {
-  for (const m of readFileSync(path.join(root, file), "utf8").matchAll(/\bErr:\s*"(\w+)"/g)) goCodes.add(m[1]);
+// all Go files of the program (not the tests)
+function goFiles(dir) {
+  return readdirSync(dir, { withFileTypes: true }).flatMap(entry => {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) return goFiles(full);
+    return entry.name.endsWith(".go") && !entry.name.endsWith("_test.go") ? [full] : [];
+  });
+}
+const goSources = ["internal", "cmd"].flatMap(dir => goFiles(path.join(root, dir)));
+for (const file of goSources) {
+  for (const m of readFileSync(file, "utf8").matchAll(/\bErr:\s*"(\w+)"/g)) goCodes.add(m[1]);
 }
 ok(goCodes.size >= 8, "found the error codes in the Go files");
 for (const code of goCodes) {
   if (["untrusted", "exists"].includes(code)) continue; // the window handles these by itself
   ok(`err_${code}` in texts.de, `missing: err_${code}`);
 }
-const project = readFileSync(path.join(root, "project.go"), "utf8");
+const project = readFileSync(path.join(root, "internal", "tasks", "project.go"), "utf8");
 for (const code of ["badJson", "noCommand", "badCommand", "badWhen", "badFields", "badEnv", "badSteps"]) ok(`problem_${code}` in texts.de, `missing: problem_${code}`);
 for (const key of ["stepsLabel", "stepRunning", "stepNever", "agoNow", "agoMin", "agoHour", "agoDay"]) ok(key in texts.de, `missing: ${key}`);
 for (const code of ["failed", "cancelled", "blocked", "untrusted", "startFailed", "busy"]) ok(`seqStopped_${code}` in texts.de, `missing: seqStopped_${code}`);
-const sequenceGo = readFileSync(path.join(root, "sequence.go"), "utf8");
+const sequenceGo = readFileSync(path.join(root, "internal", "app", "sequence.go"), "utf8");
 for (const code of ["failed", "cancelled", "blocked", "untrusted"]) ok(sequenceGo.includes(`"${code}"`), `Go does not use ${code} in a sequence`);
 for (const code of ["fieldRequired", "badValue"]) ok(`err_${code}` in texts.de, `missing: err_${code}`);
-ok(readFileSync(path.join(root, "fields.go"), "utf8").includes('"fieldRequired"'), "Go does not use fieldRequired");
+ok(readFileSync(path.join(root, "internal", "tasks", "fields.go"), "utf8").includes('"fieldRequired"'), "Go does not use fieldRequired");
 for (const kind of ["noCommand", "badCommand"]) ok(project.includes(`"${kind}"`), `Go does not use ${kind}`);
 
 setLanguage("de");

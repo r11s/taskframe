@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """make_syso.py: makes rsrc_windows_amd64.syso from an .ico file.
 
-Go links a *.syso file next to the Go files into the program; it holds the icon
+Go links a *.syso file next to the Go files of the main package (cmd/taskframe) into the program; it holds the icon
 of the .exe. This does what
 
     windres -O coff -F pe-x86-64 -o rsrc_windows_amd64.syso taskframe.rc
@@ -9,7 +9,7 @@ of the .exe. This does what
 does (taskframe.rc: `3 ICON "taskframe.ico"`), without windres. Wails looks
 for the icon under the number 3.
 
-    python3 tools/make_syso.py icon/taskframe.ico rsrc_windows_amd64.syso
+    python3 tools/make_syso.py icon/taskframe.ico cmd/taskframe/rsrc_windows_amd64.syso
 """
 import struct
 import sys

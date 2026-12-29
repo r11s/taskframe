@@ -1,13 +1,13 @@
 # TaskFrame
 
-<img src="images/taskframe.png" alt="TaskFrame" width="160">
+<img src="docs/images/taskframe.png" alt="TaskFrame" width="160">
 
 Runs the tasks of a project in a window of its own: build, test, commit, publish. No shell needed.
 
 - **One window for each project.** The head shows the name of the project, bold, in its color. Windows of different
   projects are independent, and a project has at most one window.
 - **Tasks are folders.** A project has a folder `.tasks`; in it every task has a folder with a `task.json`
-  (a command, a title, a group). The format is in [FORMAT.md](FORMAT.md). Tasks can be checked into Git with the project.
+  (a command, a title, a group). The format is in [docs/FORMAT.md](docs/FORMAT.md). Tasks can be checked into Git with the project.
 - **Groups have colors**, so that "Check", "Build" and "Publish" can be told apart at a glance.
 - **Output in the window**, with a status line (running, finished in 12 s, failed with code 2) and a button to cancel.
 - **Asks before it runs.** The first run of the tasks of a project, and every run after `.tasks` changed, needs your "yes".
@@ -35,10 +35,10 @@ This folder has a `.tasks` of its own: **Check**, **Build** and **Git** for Task
 Go 1.26 or newer. On Windows:
 
 ```
-.\build-windows.ps1
+.\scripts\build-windows.ps1
 ```
 
-On Linux `./build-unix.sh` (it checks for the C compiler and the development files of GTK and WebKitGTK and tells you what is missing).
+On Linux `./scripts/build-unix.sh` (it checks for the C compiler and the development files of GTK and WebKitGTK and tells you what is missing).
 The tests:
 
 ```
@@ -49,16 +49,22 @@ npm test          # the logic of the page, needs only Node
 
 ## Layout
 
-| File | What it does |
+| Folder | What is in it |
 | --- | --- |
-| `project.go` | reads `.tasks`: project, groups, tasks, commands (the model) |
-| `store.go`, `trust.go` | recent projects, permissions, the fingerprint of `.tasks` |
-| `runner.go`, `decode.go` | runs a task, sends its output in pieces, reads the text of the output |
-| `service.go`, `windows.go` | what the page can ask, one window for each project |
-| `platform_*.go` | ending a task with everything it started, no console window on Windows |
+| `cmd/taskframe/` | the program: `main.go` puts the parts together, `service.go` is the Wails service the page calls, the version, the icon of the `.exe` (`rsrc_windows_amd64.syso`) |
+| `internal/tasks/` | the model: reads `.tasks` (project, groups, tasks, commands), checks the inputs, variables, lists of choices, the fingerprint of `.tasks` |
+| `internal/store/` | what the program remembers: recent projects and what the user allowed |
+| `internal/app/` | the controller: what the page can ask, runs tasks and flows, one window for each project |
+| `internal/proc/` | starting and ending programs (no console window on Windows, ending a task with everything it started) |
+| `frontend/` | the page (`index.html`, `style.css`, `js/`), built into the program |
 | `frontend/js/model.js`, `color.js`, `output.js` | the logic of the page, without the page (tested with Node) |
 | `frontend/js/view.js`, `app.js` | builds the page, handles buttons and keys |
 | `frontend/js/backend.js` | the only file that knows Wails |
+| `.tasks/` | the tasks of TaskFrame itself |
+| `docs/` | `FORMAT.md` (the format of `.tasks`) and the pictures of this file |
+| `scripts/` | the build scripts for Windows and Linux |
+| `tools/` | the test of the page logic (`npm test`) and the tool that makes the icon resource |
+| `icon/` | the icon of the program |
 
 The rules: the model files know no window and no process; the view only builds elements and sets text; the
 controller connects them; `backend.js` is the only place with Wails calls.

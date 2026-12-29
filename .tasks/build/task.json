@@ -9,11 +9,11 @@
       "-ExecutionPolicy",
       "Bypass",
       "-File",
-      "{project}/build-windows.ps1"
+      "{project}/scripts/build-windows.ps1"
     ],
     "default": [
       "sh",
-      "{project}/build-unix.sh"
+      "{project}/scripts/build-unix.sh"
     ]
   }
 }
