@@ -1,5 +1,6 @@
 # build-windows.ps1: builds taskframe.exe on Windows (run in PowerShell).
-# Close TaskFrame first, otherwise the exe cannot be written.
+# A TaskFrame that is open keeps running the old version until it is started again. If the exe cannot be written
+# (in use), close TaskFrame and run the script once more.
 #
 # If PowerShell refuses to run the script (execution policy), start it like this:
 #   powershell -ExecutionPolicy Bypass -File .\build-windows.ps1

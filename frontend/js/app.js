@@ -4,7 +4,7 @@
 import * as backend from "./backend.js";
 import { language, t } from "./i18n.js";
 import { OutputBuffer } from "./output.js";
-import { agoParts, autoDue, formatStamp, defaultValues, endStatus, firstMissing, groupTasks, markOf, neighbourVisible, openGroups, pickTask, projectOfSearch, projectUrl, seqStatus, showCommand, visibleTasks, visualOrder } from "./model.js";
+import { agoParts, autoDue, formatStamp, defaultValues, fillVariables, hasVariables, endStatus, firstMissing, groupTasks, markOf, neighbourVisible, openGroups, pickTask, projectOfSearch, projectUrl, seqStatus, showCommand, visibleTasks, visualOrder } from "./model.js";
 import { blockedText, fieldId, groupVars, MARKS, problemText, renderFields, renderList, renderRecent, renderSteps, setFieldsDisabled, setProjectColors, statusLine, updateSteps } from "./view.js";
 
 const $ = id => document.getElementById(id);
@@ -24,6 +24,8 @@ const state = {
   cancelling: false,
   startedAt: 0,
   tasks: new Map(),  // id -> { out, live (OutputBuffers), status, values (the inputs), shown (the command as it ran) }
+  vars: {},          // the values of the variables for the defaults ({date} ...)
+  choices: {},       // the lists that commands made: choiceKey -> { options, default, err }
   open: new Map(),   // group name -> open? (what the person chose, else project.json "collapsed")
   savedOpen: null,   // what the person chose, { name: true|false }; read from the storage with the first load
   fieldsKey: "",     // which task and fields the inputs on the page are for
@@ -37,16 +39,80 @@ const taskState = id => {
   return state.tasks.get(id);
 };
 
-const fieldsOf = task => task.fields ?? [];
+const choiceKey = (id, name) => id + "\u0000" + name;
 
-// The inputs of a task: what the person typed, completed with the defaults of fields that have none yet.
+// The fields of a task as the window shows them: a choice with a list made by a command gets the list it has now.
+const fieldsOf = task => (task.fields ?? []).map(f => {
+  if (!f.optionsFrom?.length) return f;
+  const c = state.choices[choiceKey(task.id, f.name)];
+  return { ...f, options: c?.options ?? [], default: c?.default ?? "", choicesNote: c ? (c.err || "none") : "" };
+});
+
+// The inputs of a task: what the person typed, completed with the defaults of fields that have none yet. Defaults may
+// have variables ({date}, {git.files}); s.defaults remembers what a default was when it was filled in, so the window
+// can tell an input that nobody touched (it gets the newer value) from one that was typed.
 function valuesOf(task) {
   const s = taskState(task.id);
   s.values ??= {};
-  for (const [name, value] of Object.entries(defaultValues(fieldsOf(task)))) {
-    if (!(name in s.values)) s.values[name] = value; // the same object, the inputs write into it
+  s.defaults ??= {};
+  for (const [name, value] of Object.entries(defaultValues(fieldsOf(task), state.vars))) {
+    if (!(name in s.values)) {
+      s.values[name] = value; // the same object, the inputs write into it
+      s.defaults[name] = value;
+    }
   }
   return s.values;
+}
+
+// Asks Go for the variables again and brings untouched inputs up to date (the files that changed, the time).
+async function refreshVars() {
+  if (!state.path) return;
+  const vars = (await backend.variables(state.path)) ?? {};
+  state.vars = vars;
+  let changed = false;
+  for (const [id, s] of state.tasks) {
+    const task = taskById(id);
+    if (!task || !s.values) continue;
+    for (const f of task.fields ?? []) {
+      if (f.type === "choice" || !hasVariables(f.default)) continue;
+      const fresh = fillVariables(f.default, vars);
+      if (s.values[f.name] === s.defaults?.[f.name] && s.values[f.name] !== fresh) {
+        s.values[f.name] = fresh;
+        s.defaults[f.name] = fresh;
+        changed = true;
+      }
+    }
+  }
+  if (changed) {
+    state.fieldsKey = "";
+    state.flowKey = "";
+    renderAll();
+  }
+}
+
+// Asks Go for the lists of choices that commands make, for the selected task (and the steps of a flow).
+async function refreshChoices() {
+  const task = selectedTask();
+  if (!task || !state.path) return;
+  let changed = false;
+  for (const step of planOf(task)) {
+    for (const f of step.fields ?? []) {
+      if (!f.optionsFrom?.length) continue;
+      const r = (await backend.choices(state.path, step.id, f.name)) ?? { err: "noField" };
+      const next = r.err ? { options: [], default: "", err: r.err, detail: r.detail ?? "" } : { options: r.options ?? [], default: r.default ?? "", err: "" };
+      const key = choiceKey(step.id, f.name);
+      if (JSON.stringify(next) === JSON.stringify(state.choices[key])) continue;
+      state.choices[key] = next;
+      changed = true;
+      const s = taskState(step.id);
+      if (s.values && !next.options.includes(s.values[f.name])) s.values[f.name] = next.default; // the list changed
+    }
+  }
+  if (changed) {
+    state.fieldsKey = "";
+    state.flowKey = "";
+    renderAll();
+  }
 }
 
 const selectedTask = () => state.info?.tasks.find(task => task.id === state.selected) ?? null;
@@ -151,6 +217,8 @@ async function load(first = false) {
   setView("tasks");
   renderAll();
   if (first) autoStart(); // the task from before may be one that shows something
+  refreshVars();
+  refreshChoices();
 }
 
 // --- Drawing ---
@@ -334,6 +402,8 @@ function select(id) {
   remember();
   renderAll();
   autoStart();
+  refreshVars();
+  refreshChoices();
 }
 
 // A task with "auto" (one that only shows something) starts when it is selected, if nothing else runs, it can run,
@@ -363,6 +433,17 @@ async function startTask(auto = false) { // auto: started by the window itself, 
   const task = selectedTask();
   if (!task || task.blocked || task.problem || state.busy) return;
   const plan = planOf(task);
+  // A list that a command makes needs the permission of the project: that is asked now, by a click on Start.
+  const waiting = plan.flatMap(step => (step.fields ?? []).map(f => state.choices[choiceKey(step.id, f.name)])).find(c => c?.err === "untrusted");
+  if (waiting && !auto) {
+    if (!(await askTrust({ detail: waiting.detail }, plan[0].command))) return;
+    const trusted = await backend.trust(state.path);
+    if (trusted.err) {
+      showMessage(errorText("failed", trusted.detail));
+      return;
+    }
+    await refreshChoices();
+  }
   for (const step of plan) {
     const missing = firstMissing(fieldsOf(step), valuesOf(step));
     if (missing) {
@@ -473,6 +554,8 @@ function onSeqDone(event) {
   state.runFlow = "";
   state.seqTotal = 0;
   renderAll();
+  refreshVars(); // the files changed, so the next message is a new one
+  refreshChoices(); // a branch may have been made
 }
 
 // --- Opening projects ---
@@ -560,7 +643,7 @@ async function main() {
   // "5 min ago" gets older.
   setInterval(() => { if (state.info && !state.busy) { renderStatus(); updateFlow(); } }, 30000);
   // The files may have changed while another program was in front.
-  window.addEventListener("focus", () => { if (state.path && !state.busy) load(); });
+  window.addEventListener("focus", () => { if (state.path && !state.busy) { load(); refreshVars(); refreshChoices(); } });
 
   state.path = projectOfSearch(location.search);
   if (!state.path) {

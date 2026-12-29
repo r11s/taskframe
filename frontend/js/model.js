@@ -153,9 +153,26 @@ export function projectOfSearch(search) {
   return new URLSearchParams(search).get("project") || "";
 }
 
-// defaultValues: the values of the fields of a task before the person types anything.
-export const defaultValues = fields => Object.fromEntries(fields.map(f => [f.name, f.default ?? ""]));
+// fillVariables puts the values of the variables into a text: "{date} {git.files}" -> "2026-12-29 a.js, b.js". A
+// name that is not a variable stays as it is. When something was filled in, blanks are tidied (an empty variable leaves
+// no double blank and none at the ends).
+export function fillVariables(text, vars) {
+  let filled = false;
+  const out = String(text ?? "").replace(/\{([a-z][a-z.]*)\}/g, (whole, name) => {
+    if (!vars || !Object.hasOwn(vars, name)) return whole;
+    filled = true;
+    return vars[name];
+  });
+  return filled ? out.replace(/ {2,}/g, " ").trim() : out;
+}
 
-// firstMissing: the first required text field with nothing in it (or null). A choice always has a value.
+// hasVariables: does a text have a {name} in it?
+export const hasVariables = text => /\{[a-z][a-z.]*\}/.test(String(text ?? ""));
+
+// defaultValues: the values of the fields of a task before the person types anything (variables filled in).
+export const defaultValues = (fields, vars) => Object.fromEntries(fields.map(f => [f.name, fillVariables(f.default ?? "", vars)]));
+
+// firstMissing: the first field that needs something and has nothing: a required text field, or a choice from a list
+// that a command makes when the list is empty. Other choices always have a value.
 export const firstMissing = (fields, values) =>
-  fields.find(f => f.required && f.type !== "choice" && String(values[f.name] ?? "").trim() === "") ?? null;
+  fields.find(f => String(values[f.name] ?? "").trim() === "" && (f.type === "choice" ? f.optionsFrom?.length > 0 : f.required)) ?? null;

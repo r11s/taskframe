@@ -158,10 +158,11 @@ the words of the command as `{name}`.
 | `name` | Required. Letters, digits and `_`, starting with a letter. Not `project` or `task`. Each name once. |
 | `label` | The text in front of the input (default: the name). |
 | `type` | `text` (one line, the default) or `choice` (a list; the person picks one of `options`). |
-| `default` | What the input holds at first. For a `choice` it must be one of the options (else the first). |
+| `default` | What the input holds at first. A text may use variables (see below). For a `choice` it must be one of the options (else the first). |
 | `placeholder` | A hint in an empty text input. |
 | `required` | `true`: a text input must not be empty. |
 | `options` | For a `choice`: the list of words to choose from. Not empty, no doubles. |
+| `optionsFrom` | For a `choice`: instead of `options`, a command (a list of words, like `command`) that writes the choices, one on each line. See below. |
 | `pattern` | For a text input: a regular expression (Go syntax) that must match the **whole** value. |
 
 - A value is **one word** of the command, whatever it contains: there is no shell, so quotes, `&`, `;` or `$(...)`
@@ -174,6 +175,42 @@ the words of the command as `{name}`.
   Enter in a text input starts the task.
 - `{name}` is shown as it is in the line "Command" of the task, not with the value.
 - Fields that are not valid make the task unusable (shown as a problem), the other tasks stay.
+
+#### Variables in a default
+
+The `default` of a text field can use these variables. The window fills them in when it shows the input:
+
+| Variable | Value |
+| --- | --- |
+| `{date}`, `{time}`, `{datetime}` | `2026-12-29`, `14:03`, `2026-12-29 14:03` (the time of the computer) |
+| `{branch}` | The name of the branch (empty on a detached HEAD or without Git). |
+| `{git.count}` | The number of changed files (new, changed, added, deleted). |
+| `{git.files}` | The names of the changed files, the first four: `app.js, view.js, style.css, a.go +3`. |
+
+```json
+{ "name": "message", "label": "Message", "required": true, "default": "{date} {time} {git.files}" }
+```
+
+- Something unknown in braces stays as it is. When a variable is empty, no extra blank is left.
+- An input that nobody has touched is brought up to date when the task is selected again, when the window gets the
+  focus, and after a run (the files have changed then). Text that the person typed is never replaced.
+- The values from Git are only made when the project is allowed (see "Permission"): Git can run programs that a
+  repository names in its own settings. Without the permission, `{date}` and `{time}` work and the others are empty.
+- The Git commands behind them only read (`git status`, `git symbolic-ref`).
+
+#### A list of choices from a command
+
+```json
+{ "name": "name", "label": "Branch", "type": "choice",
+  "optionsFrom": ["git", "for-each-ref", "--format=%(refname:short)", "refs/heads"] }
+```
+
+The command runs in the project folder, without a shell, and ends after 5 seconds. Each line of its output is a choice
+(blank lines, repeated lines, lines over 200 bytes and lines with control characters are left out; at most 200).
+It is run when the task is selected and after a run, and again at the start, where the value must be one of the lines.
+
+This is a command of the project, so it only runs when the project is allowed. Until then the field shows "allow
+first"; a click on **Start** asks for the permission as usual. `optionsFrom` and `options` can not be used together.
 
 ### Tasks that start by themselves
 

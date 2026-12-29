@@ -242,4 +242,26 @@ eq(model.projectOfSearch(""), "", "no project");
   eq(model.autoDue({ kind: "startFailed" }, 2000), true, "a status without a time: due");
 }
 
+// --- Variables in defaults and lists from commands ---
+{
+  const vars = { date: "2026-12-29", time: "14:03", branch: "main", "git.files": "a.js, b.js +2", "git.count": "4" };
+  eq(model.fillVariables("{date} {time} {git.files}", vars), "2026-12-29 14:03 a.js, b.js +2", "variables filled in");
+  eq(model.fillVariables("on {branch}: {git.count} files", vars), "on main: 4 files", "more than one kind");
+  eq(model.fillVariables("{date} {git.files}", { date: "d", "git.files": "" }), "d", "an empty variable leaves no blank");
+  eq(model.fillVariables("{unknown} {date}", vars), "{unknown} 2026-12-29", "a name that is no variable stays");
+  eq(model.fillVariables("{date}", {}), "{date}", "no values yet: stays as it is");
+  eq(model.fillVariables("plain  text ", vars), "plain  text ", "no variable: not touched");
+  eq(model.fillVariables("{constructor} {toString}", vars), "{constructor} {toString}", "names of Object are no variables");
+  eq(model.fillVariables(undefined, vars), "", "no text");
+  eq(model.hasVariables("a {date} b"), true, "has a variable");
+  eq(model.hasVariables("a {Date} b {x y}"), false, "no variable");
+  const fields = [{ name: "message", default: "{date} {git.files}" }, { name: "scope", default: "local" }];
+  eq(model.defaultValues(fields, vars), { message: "2026-12-29 a.js, b.js +2", scope: "local" }, "defaults with variables");
+  eq(model.defaultValues(fields), { message: "{date} {git.files}", scope: "local" }, "defaults without values");
+  const list = { name: "branch", type: "choice", optionsFrom: ["git", "branch"], options: [] };
+  eq(model.firstMissing([list], { branch: "" })?.name, "branch", "an empty list from a command: missing");
+  eq(model.firstMissing([list], { branch: "main" }), null, "a value from the list");
+  eq(model.firstMissing([{ name: "mode", type: "choice", options: ["a", "b"] }], { mode: "" }), null, "a fixed choice is never missing");
+}
+
 console.log(`logic: ok (${checks} checks)`);

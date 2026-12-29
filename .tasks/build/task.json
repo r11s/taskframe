@@ -1,6 +1,6 @@
 {
   "title": "Build",
-  "description": "Builds the program for this system. Close the TaskFrame that runs from this folder first, or the file cannot be written.",
+  "description": "Builds the program for this system. The TaskFrame that is open keeps the old version until you start it again. If the build says that the file is in use, close TaskFrame and run it once more.",
   "group": "Build",
   "command": {
     "windows": [

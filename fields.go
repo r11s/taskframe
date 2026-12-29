@@ -28,6 +28,9 @@ type Field struct {
 	Placeholder string   `json:"placeholder"`
 	Required    bool     `json:"required"`
 	Options     []string `json:"options"`
+	// OptionsFrom is a command (a list of words) that makes the options, one on each line: a choice with a list that
+	// is not fixed, like the branches. It is run when the window shows the field and when the task starts.
+	OptionsFrom []string `json:"optionsFrom"`
 	Pattern     string   `json:"pattern"`
 	re          *regexp.Regexp
 }
@@ -72,6 +75,16 @@ func checkFields(in []Field) ([]Field, string) {
 				f.re = re
 			}
 		case "choice":
+			if len(f.OptionsFrom) > 0 {
+				if len(f.Options) > 0 {
+					return nil, fmt.Sprintf("field %q: options or optionsFrom, not both", f.Name)
+				}
+				if detail := checkOptionsFrom(f.OptionsFrom); detail != "" {
+					return nil, fmt.Sprintf("field %q: %s", f.Name, detail)
+				}
+				f.Required, f.Placeholder, f.Pattern = false, "", ""
+				break
+			}
 			if len(f.Options) == 0 {
 				return nil, fmt.Sprintf("field %q: a choice needs options", f.Name)
 			}
@@ -89,7 +102,7 @@ func checkFields(in []Field) ([]Field, string) {
 		default:
 			return nil, fmt.Sprintf("field %q: unknown type %q (text or choice)", f.Name, f.Type)
 		}
-		if f.Type == "text" && f.Default != "" {
+		if f.Type == "text" && f.Default != "" && !strings.Contains(f.Default, "{") { // {date} and so on come later
 			if _, bad := checkValues([]Field{f}, map[string]string{}); bad.Err != "" {
 				return nil, fmt.Sprintf("field %q: the default does not fit", f.Name)
 			}

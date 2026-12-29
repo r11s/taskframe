@@ -129,8 +129,14 @@ export function renderFields(container, task, fields, values, onChange) {
   for (const field of fields) {
     let input;
     if (field.type === "choice") {
-      input = el("select", { id: fieldId(task, field.name) }, field.options.map(option => el("option", { value: option }, option)));
-      input.value = values[field.name] ?? field.default;
+      const options = field.options ?? [];
+      if (options.length === 0) {
+        // a list that a command makes and that is not there (yet): the person sees why
+        input = el("select", { id: fieldId(task, field.name), disabled: true, dataset: { empty: "true" } }, el("option", { value: "" }, t(field.choicesNote === "untrusted" ? "choicesUntrusted" : field.choicesNote ? "choicesNone" : "choicesWait")));
+      } else {
+        input = el("select", { id: fieldId(task, field.name) }, options.map(option => el("option", { value: option }, option)));
+        input.value = values[field.name] ?? field.default;
+      }
     } else {
       input = el("input", {
         id: fieldId(task, field.name), type: "text", value: values[field.name] ?? "", placeholder: field.placeholder,
@@ -146,7 +152,7 @@ export function renderFields(container, task, fields, values, onChange) {
 
 // setFieldsDisabled turns the inputs off while a task runs.
 export function setFieldsDisabled(container, disabled) {
-  for (const input of container.querySelectorAll("input, select")) input.disabled = disabled;
+  for (const input of container.querySelectorAll("input, select")) input.disabled = disabled || input.dataset.empty === "true";
 }
 
 // blockedText says why a task is locked ("" if it is not).

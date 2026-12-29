@@ -27,6 +27,12 @@ export const runMany = (path, ids, values) => Call.ByName(service + "RunMany", p
 export const cancel = path => Call.ByName(service + "Cancel", path);
 // The person allowed the tasks of the project as they are now: { err, detail }.
 export const trust = path => Call.ByName(service + "Trust", path);
+// The values of the variables that the default of a text field may use ({date}, {time}, {datetime}, {branch},
+// {git.count}, {git.files}): { name: text }.
+export const variables = path => Call.ByName(service + "Variables", path);
+// The list of choices that a command makes for a field ("optionsFrom"): { err, detail, options, default }.
+// err "untrusted": the project is not allowed to run commands yet.
+export const choices = (path, id, field) => Call.ByName(service + "Choices", path, id, field);
 // Writes .tasks/hello/task.json: { err } ("exists" if it is there).
 export const createExample = path => Call.ByName(service + "CreateExample", path);
 

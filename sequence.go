@@ -92,7 +92,19 @@ func (s *TaskService) RunMany(project string, ids []string, values map[string]ma
 		if _, ok := l.commands[id]; !ok {
 			return RunResult{Err: "problem", Detail: task.Problem, Task: id}
 		}
-		checked, bad := checkValues(task.Fields, values[id])
+		fields := task.Fields
+		if hasDynamicChoices(fields) {
+			// the lists are made by commands of the project: only when it is allowed
+			if status := s.trustStatus(l.info.Path); status != "" {
+				return RunResult{Err: "untrusted", Detail: status, Command: task.Command, Task: id}
+			}
+			var bad RunResult
+			if fields, bad = resolveChoices(l.info.Path, fields); bad.Err != "" {
+				bad.Task = id
+				return bad
+			}
+		}
+		checked, bad := checkValues(fields, values[id])
 		if bad.Err != "" {
 			bad.Task = id
 			return bad
