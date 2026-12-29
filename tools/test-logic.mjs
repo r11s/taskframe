@@ -306,6 +306,25 @@ eq(model.projectOfSearch(""), "", "no project");
   eq(model.tcText(undefined, "de"), "", "tc: no text");
 }
 
+// ---------- Making a toolchain from a project ----------
+
+{
+  const tasks = [
+    { id: "a", title: "A", steps: [] },
+    { id: "b", title: "B", steps: [] },
+    { id: "bad", title: "Bad", steps: [], problem: "badCommand" },
+    { id: "f", title: "F", steps: ["a", "g"] },
+    { id: "g", title: "G", steps: ["b"] },
+  ];
+  eq([...model.mkDefaultChosen(tasks)], ["a", "b", "f", "g"], "mk: at first all tasks that work are ticked");
+  eq([...model.mkImplied(tasks, new Set(["f"]))].sort(), ["a", "b", "g"], "mk: a flow brings its steps, also those of a flow among them");
+  eq(model.mkIds(tasks, new Set(["f"])), ["a", "b", "f", "g"], "mk: the ids in the order of the list");
+  eq(model.mkIds(tasks, new Set(["b"])), ["b"], "mk: one task");
+  eq(model.mkIds(tasks, new Set(["bad"])), [], "mk: a task with a problem is never sent");
+  eq(model.mkIds(tasks, new Set()), [], "mk: nothing ticked");
+  eq([...model.mkImplied([{ id: "x", steps: ["y"] }, { id: "y", steps: ["x"] }], new Set(["x"]))].sort(), ["x", "y"], "mk: flows that run each other do not loop forever");
+}
+
 // ---------- The form of the task editor ----------
 
 {

@@ -74,3 +74,78 @@ func (s *Service) AddToolchain(project, id string, ids []string) AddResult {
 	}
 	return AddResult{Result: res}
 }
+
+// MakeResult is the answer of MakeToolchain. Err is "" or "exists" (the name is taken), "noOwnFolder" or "failed"
+// (Detail says why).
+type MakeResult struct {
+	Err    string   `json:"err"`
+	Detail string   `json:"detail"`
+	ID     string   `json:"id"`
+	Tasks  []string `json:"tasks"`
+	Extra  []string `json:"extra"`
+}
+
+// toolchainTexts makes the texts of a name or description from the two languages.
+func toolchainTexts(de, en string) toolchain.Texts { return toolchain.Texts{"de": de, "en": en} }
+
+// MakeToolchain makes an own toolchain from tasks of the project (and the tasks that its flows run).
+func (s *Service) MakeToolchain(project, id, nameDe, nameEn, descDe, descEn string, ids []string) MakeResult {
+	own := s.ownToolchains()
+	if own == "" {
+		return MakeResult{Err: "noOwnFolder", Tasks: []string{}, Extra: []string{}}
+	}
+	abs, err := filepath.Abs(project)
+	if err != nil {
+		return MakeResult{Err: "failed", Detail: err.Error(), Tasks: []string{}, Extra: []string{}}
+	}
+	res, err := toolchain.Make(toolchain.Builtin(), own, abs, toolchain.MakeInput{
+		ID: id, Name: toolchainTexts(nameDe, nameEn), Description: toolchainTexts(descDe, descEn), Tasks: ids,
+	}, thisSystem)
+	if err != nil {
+		if err.Error() == "exists" {
+			return MakeResult{Err: "exists", Tasks: []string{}, Extra: []string{}}
+		}
+		return MakeResult{Err: "failed", Detail: err.Error(), Tasks: []string{}, Extra: []string{}}
+	}
+	return MakeResult{ID: res.ID, Tasks: res.Tasks, Extra: res.Extra}
+}
+
+// ToolchainAnswer is the answer of RenameToolchain and DeleteToolchain: Err is "" or "failed".
+type ToolchainAnswer struct {
+	Err    string `json:"err"`
+	Detail string `json:"detail"`
+}
+
+// RenameToolchain changes the name and the description of an own toolchain.
+func (s *Service) RenameToolchain(id, nameDe, nameEn, descDe, descEn string) ToolchainAnswer {
+	if err := toolchain.Rename(s.ownToolchains(), id, toolchainTexts(nameDe, nameEn), toolchainTexts(descDe, descEn)); err != nil {
+		return ToolchainAnswer{Err: "failed", Detail: err.Error()}
+	}
+	return ToolchainAnswer{}
+}
+
+// DeleteToolchain deletes an own toolchain. A built-in one can not be deleted.
+func (s *Service) DeleteToolchain(id string) ToolchainAnswer {
+	if err := toolchain.Delete(s.ownToolchains(), id); err != nil {
+		return ToolchainAnswer{Err: "failed", Detail: err.Error()}
+	}
+	return ToolchainAnswer{}
+}
+
+// ToolchainTexts gives the texts of an own toolchain as they are in its file (for the form that changes them).
+func (s *Service) ToolchainTexts(id string) ToolchainTextsResult {
+	list := s.Toolchains()
+	for _, tc := range list {
+		if tc.ID == id && tc.Source == toolchain.SourceOwn {
+			return ToolchainTextsResult{Name: tc.Name, Description: tc.Description}
+		}
+	}
+	return ToolchainTextsResult{Err: "noToolchain"}
+}
+
+// ToolchainTextsResult is the answer of ToolchainTexts.
+type ToolchainTextsResult struct {
+	Err         string          `json:"err"`
+	Name        toolchain.Texts `json:"name"`
+	Description toolchain.Texts `json:"description"`
+}

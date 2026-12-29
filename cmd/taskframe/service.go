@@ -37,6 +37,22 @@ func (t *TaskService) AddToolchain(project, id string, ids []string) app.AddResu
 	return t.svc.AddToolchain(project, id, ids)
 }
 
+func (t *TaskService) MakeToolchain(project, id, nameDe, nameEn, descDe, descEn string, ids []string) app.MakeResult {
+	return t.svc.MakeToolchain(project, id, nameDe, nameEn, descDe, descEn, ids)
+}
+
+func (t *TaskService) RenameToolchain(id, nameDe, nameEn, descDe, descEn string) app.ToolchainAnswer {
+	return t.svc.RenameToolchain(id, nameDe, nameEn, descDe, descEn)
+}
+
+func (t *TaskService) DeleteToolchain(id string) app.ToolchainAnswer {
+	return t.svc.DeleteToolchain(id)
+}
+
+func (t *TaskService) ToolchainTexts(id string) app.ToolchainTextsResult {
+	return t.svc.ToolchainTexts(id)
+}
+
 func (t *TaskService) TaskSource(project, id string) app.SourceResult {
 	return t.svc.TaskSource(project, id)
 }

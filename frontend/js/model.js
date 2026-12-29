@@ -243,3 +243,31 @@ export function tcSteps(plan, item) {
   const byId = new Map(plan.items.map(i => [i.id, i]));
   return (item.steps ?? []).map(id => byId.get(id)?.title ?? id);
 }
+
+// --- Making an own toolchain from the tasks of a project (the dialog "Make a toolchain") ---
+// tasks: [{ id, title, group, steps, problem }] as the window has them; chosen: Set of the ticked ids.
+
+// mkUsable: a task with a problem is not taken into a toolchain (the toolchain would not work).
+export const mkUsable = task => !task.problem;
+
+// mkDefaultChosen: at first all tasks that work are ticked.
+export const mkDefaultChosen = tasks => new Set(tasks.filter(mkUsable).map(task => task.id));
+
+// mkImplied: the tasks that the ticked flows run, also those of flows among them (they come along).
+export function mkImplied(tasks, chosen) {
+  const byId = new Map(tasks.map(task => [task.id, task]));
+  const out = new Set();
+  const visit = id => {
+    for (const step of byId.get(id)?.steps ?? []) {
+      if (!out.has(step)) { out.add(step); visit(step); }
+    }
+  };
+  for (const id of chosen) visit(id);
+  return out;
+}
+
+// mkIds: what goes to Go, in the order of the list: the ticked tasks and what their flows run.
+export function mkIds(tasks, chosen) {
+  const implied = mkImplied(tasks, chosen);
+  return tasks.filter(task => mkUsable(task) && (chosen.has(task.id) || implied.has(task.id))).map(task => task.id);
+}

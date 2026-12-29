@@ -44,6 +44,17 @@ export const toolchainPlan = (path, id) => Call.ByName(service + "ToolchainPlan"
 // A task that the project has already is never changed.
 export const addToolchain = (path, id, ids) => Call.ByName(service + "AddToolchain", path, id, ids);
 
+// Makes an own toolchain from tasks of the project (and the tasks that their flows run):
+// { err ("exists", "noOwnFolder", "failed"), detail, id, tasks, extra }. extra: tasks whose folder has more than task.json.
+export const makeToolchain = (path, id, nameDe, nameEn, descDe, descEn, ids) =>
+  Call.ByName(service + "MakeToolchain", path, id, nameDe, nameEn, descDe, descEn, ids);
+// The name and the description of an own toolchain as they are in its file: { err, name, description } (both { de, en }).
+export const toolchainTexts = id => Call.ByName(service + "ToolchainTexts", id);
+// Changes the name and the description of an own toolchain: { err, detail }.
+export const renameToolchain = (id, nameDe, nameEn, descDe, descEn) => Call.ByName(service + "RenameToolchain", id, nameDe, nameEn, descDe, descEn);
+// Deletes an own toolchain (projects keep the tasks they got from it): { err, detail }.
+export const deleteToolchain = id => Call.ByName(service + "DeleteToolchain", id);
+
 // The text of task.json of a task as it is written: { err, detail, text }.
 export const taskSource = (path, id) => Call.ByName(service + "TaskSource", path, id);
 // Looks at the text of a task.json without writing: { err, detail, check: { valid, problem, detail, warn, breaks,

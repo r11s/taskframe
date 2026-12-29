@@ -213,6 +213,33 @@ export function renderToolchains(container, list, selected, lang, onPick) {
   }
 }
 
+// renderMakeTasks shows the tasks of the project to take into a new toolchain, by group, each with a check box.
+// A task that a ticked flow runs is ticked and locked. tasks: the tasks of the project; implied: Set of ids.
+export function renderMakeTasks(container, tasks, chosen, implied, onToggle) {
+  container.replaceChildren();
+  const groups = new Map(); // in the order in which the groups first appear
+  for (const task of tasks) {
+    const name = task.group || "";
+    if (!groups.has(name)) groups.set(name, []);
+    groups.get(name).push(task);
+  }
+  for (const [name, list] of groups) {
+    container.append(el("h3", { className: "tc-group" }, name || t("ungrouped")));
+    for (const task of list) {
+      const usable = !task.problem;
+      const locked = implied.has(task.id);
+      const input = el("input", { type: "checkbox", checked: usable && (chosen.has(task.id) || locked), disabled: !usable || locked, dataset: { id: task.id } });
+      input.addEventListener("change", () => onToggle(task.id, input.checked));
+      const flow = (task.steps ?? []).length > 0;
+      container.append(el("label", { className: "tc-row " + (usable ? "new" : "problem"), title: task.description },
+        input,
+        el("span", { className: "tc-title" }, (flow ? "▶ " : "") + task.title),
+        el("span", { className: "tc-state" }, !usable ? t("tcmProblem") : locked ? t("tcWithFlow") : ""),
+        el("code", { className: "tc-what" }, flow ? "▶ " + task.steps.join(" → ") : task.command)));
+    }
+  }
+}
+
 // renderToolchainPlan shows what adding would do: the tasks by group, each with a check box, its state in the project
 // and what it runs. plan: see model.js; chosen: Set of the ticked ids; onToggle(id, on).
 export function renderToolchainPlan(container, plan, chosen, onToggle) {

@@ -112,6 +112,11 @@
     <p id="tc-intro"></p>
     <div id="tc-list" role="radiogroup"></div>
     <p id="tc-desc"></p>
+    <div id="tc-manage">
+      <button id="tc-make" type="button"></button>
+      <button id="tc-rename" type="button" hidden></button>
+      <button id="tc-delete" type="button" hidden></button>
+    </div>
     <div id="tc-tools">
       <button id="tc-all" type="button"></button>
       <button id="tc-none" type="button"></button>
@@ -122,6 +127,29 @@
     <div id="tc-buttons">
       <button id="tc-cancel" type="button"></button>
       <button id="tc-add" type="button"></button>
+    </div>
+  </dialog>
+  <dialog id="tcmake">
+    <h2 id="tcm-title"></h2>
+    <p id="tcm-intro"></p>
+    <div class="tcm-row"><label id="tcm-name-en-label" for="tcm-name-en"></label><input id="tcm-name-en" type="text" maxlength="80" spellcheck="false"></div>
+    <div class="tcm-row"><label id="tcm-name-de-label" for="tcm-name-de"></label><input id="tcm-name-de" type="text" maxlength="80" spellcheck="false"></div>
+    <div class="tcm-row"><label id="tcm-desc-en-label" for="tcm-desc-en"></label><input id="tcm-desc-en" type="text" maxlength="400" spellcheck="false"></div>
+    <div class="tcm-row"><label id="tcm-desc-de-label" for="tcm-desc-de"></label><input id="tcm-desc-de" type="text" maxlength="400" spellcheck="false"></div>
+    <div class="tcm-row" id="tcm-id-row"><label id="tcm-id-label" for="tcm-id"></label><input id="tcm-id" type="text" maxlength="64" spellcheck="false"></div>
+    <p id="tcm-id-hint"></p>
+    <div id="tcm-tasks-box">
+      <p id="tcm-tasks-help"></p>
+      <div id="tcm-tools">
+        <button id="tcm-all" type="button"></button>
+        <button id="tcm-none" type="button"></button>
+      </div>
+      <div id="tcm-tasks"></div>
+    </div>
+    <p id="tcm-status" role="status"></p>
+    <div id="tcm-buttons">
+      <button id="tcm-cancel" type="button"></button>
+      <button id="tcm-ok" type="button"></button>
     </div>
   </dialog>
   <script type="module" src="js/app.js"></script>

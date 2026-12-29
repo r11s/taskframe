@@ -111,3 +111,63 @@ func TestToolchainKeepsTrust(t *testing.T) {
 		t.Fatalf("%v", names)
 	}
 }
+
+func TestMakeRenameDeleteToolchain(t *testing.T) {
+	s, home := newToolchainService(t)
+	project := t.TempDir()
+	write(t, filepath.Join(project, ".tasks", "hi", "task.json"), `{"title":"Hi","command":["echo","hi"]}`)
+	if r := s.MakeToolchain(project, "mine", "Meine", "Mine", "", "", []string{"hi"}); r.Err != "" || r.ID != "mine" || len(r.Tasks) != 1 {
+		t.Fatalf("%+v", r)
+	}
+	if _, err := os.Stat(filepath.Join(home, "toolchains", "mine", "tasks", "hi", "task.json")); err != nil {
+		t.Fatal(err)
+	}
+	if r := s.MakeToolchain(project, "mine", "", "Mine", "", "", []string{"hi"}); r.Err != "exists" {
+		t.Errorf("twice: %+v", r)
+	}
+	if r := s.MakeToolchain(project, "git", "", "Git", "", "", []string{"hi"}); r.Err != "exists" {
+		t.Errorf("built in: %+v", r)
+	}
+	if r := s.MakeToolchain(project, "x", "", "", "", "", []string{"hi"}); r.Err != "failed" {
+		t.Errorf("no name: %+v", r)
+	}
+	if r := s.MakeToolchain(project, "x", "", "X", "", "", []string{"nope"}); r.Err != "failed" {
+		t.Errorf("no task: %+v", r)
+	}
+	if r := New(Config{Memory: store.New("")}).MakeToolchain(project, "x", "", "X", "", "", []string{"hi"}); r.Err != "noOwnFolder" {
+		t.Errorf("no folder: %+v", r)
+	}
+	if r := s.ToolchainTexts("mine"); r.Err != "" || r.Name["de"] != "Meine" {
+		t.Errorf("texts: %+v", r)
+	}
+	if r := s.ToolchainTexts("git"); r.Err != "noToolchain" {
+		t.Errorf("texts of a built-in one: %+v", r)
+	}
+	if r := s.RenameToolchain("mine", "Neu", "New", "d", "e"); r.Err != "" {
+		t.Fatalf("%+v", r)
+	}
+	if r := s.ToolchainTexts("mine"); r.Name["en"] != "New" || r.Description["en"] != "e" {
+		t.Errorf("after rename: %+v", r)
+	}
+	if r := s.RenameToolchain("git", "", "x", "", ""); r.Err != "failed" {
+		t.Errorf("rename built in: %+v", r)
+	}
+	if r := s.DeleteToolchain("git"); r.Err != "failed" {
+		t.Errorf("delete built in: %+v", r)
+	}
+	// the project keeps what it got from the toolchain
+	if r := s.AddToolchain(project, "mine", []string{"hi"}); r.Err != "" {
+		t.Fatalf("%+v", r)
+	}
+	if r := s.DeleteToolchain("mine"); r.Err != "" {
+		t.Fatalf("%+v", r)
+	}
+	if _, err := os.Stat(filepath.Join(project, ".tasks", "hi", "task.json")); err != nil {
+		t.Error("the project lost its task")
+	}
+	for _, tc := range s.Toolchains() {
+		if tc.ID == "mine" {
+			t.Error("still listed")
+		}
+	}
+}

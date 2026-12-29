@@ -311,6 +311,12 @@ touched). The tasks are read with the same rules as in a project; a flow may nam
 Some toolchains come with the program. Your own are in the folder `toolchains` in `~/.taskframe`, each in a folder of
 its own. A name that a built-in toolchain has is not used again.
 
+You need not write an own toolchain by hand: **Make from this project** in the toolchain dialog takes tasks of the
+open project (and the tasks that their flows run), checks them like a project and writes the folder. Only `task.json`
+is copied, so a task that needs other files in its folder (a script) is made without them, and the dialog says so.
+**Change name** changes the name and the description of an own toolchain, **Delete** removes it; projects that got
+tasks from it keep them. Built-in toolchains can not be changed or deleted.
+
 Adding a toolchain follows these rules:
 
 - A task that the project has already is never changed. Same content: nothing to do. Other content: it stays as

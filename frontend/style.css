@@ -166,6 +166,28 @@ button.group-head:hover:enabled { background: color-mix(in srgb, var(--group) 12
 .tc-name { font-weight: 600; }
 .tc-source, .tc-count { color: var(--dim); font-size: 0.85em; }
 .tc-problem { color: var(--error); font-size: 0.85em; }
+#tc-manage { flex: none; display: flex; gap: 6px; margin: 6px 0 0; }
+#tc-manage button { padding: 2px 10px; font-size: 0.9em; }
+#tc-delete { color: var(--error); }
+#tcmake { max-width: 48em; width: 92vw; max-height: 90vh; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 18px 22px; }
+#tcmake[open] { display: flex; flex-direction: column; }
+#tcmake::backdrop { background: rgba(0, 0, 0, 0.4); }
+#tcmake h2 { font-size: 1.15em; margin-bottom: 4px; }
+#tcm-intro, #tcm-id-hint, #tcm-tasks-help { color: var(--dim); margin: 4px 0; }
+#tcm-id-hint { font-size: 0.88em; margin-left: calc(13em + 10px); }
+.tcm-row { flex: none; display: flex; align-items: baseline; gap: 10px; margin: 4px 0; }
+.tcm-row label { flex: none; width: 13em; font-weight: 600; }
+.tcm-row input { flex: 1; min-width: 0; font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 4px; padding: 4px 8px; }
+.tcm-row input:focus { outline: 2px solid var(--project); outline-offset: 0; border-color: var(--project); }
+#tcm-tasks-box { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; margin-top: 6px; }
+#tcm-tools { flex: none; display: flex; gap: 6px; margin: 2px 0 6px; }
+#tcm-tools button { padding: 2px 10px; font-size: 0.9em; }
+#tcm-tasks { flex: 1 1 auto; min-height: 6em; overflow-y: auto; border: 1px solid var(--line); border-radius: 4px; padding: 2px 10px 6px; background: var(--panel); }
+#tcm-status { flex: none; margin: 8px 0 0; min-height: 1.3em; font-weight: 600; }
+#tcm-status.failed { color: var(--error); }
+#tcm-buttons { flex: none; display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+#tcm-ok { background: var(--project); color: var(--project-text); border-color: var(--project); font-weight: 600; }
+#tcm-ok:disabled { opacity: 0.5; }
 #tc-tools { flex: none; display: flex; gap: 6px; margin: 6px 0; }
 #tc-tools button { padding: 2px 10px; font-size: 0.9em; }
 #tc-plan { flex: 1 1 auto; min-height: 6em; overflow-y: auto; border: 1px solid var(--line); border-radius: 4px; padding: 2px 10px 6px; background: var(--panel); }
@@ -242,3 +264,4 @@ button.group-head:hover:enabled { background: color-mix(in srgb, var(--group) 12
 #ask-buttons { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
 #ask-ok { background: var(--project); color: var(--project-text); border-color: var(--project); font-weight: 600; }
 #ask-ok.danger { background: var(--error); border-color: var(--error); color: #fff; }
+#tcmake [hidden] { display: none !important; }
