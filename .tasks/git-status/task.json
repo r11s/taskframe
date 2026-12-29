@@ -1,6 +1,11 @@
 {
   "title": "Status",
-  "group": "Git",
+  "description": "The branch, and which files are new, changed or added.",
+  "group": "Git/Status",
   "order": 1,
-  "command": ["git", "status", "-sb"]
+  "auto": true,
+  "command": ["git", "status", "-sb"],
+  "when": {
+    "exists": ".git"
+  }
 }

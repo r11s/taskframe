@@ -13,7 +13,7 @@ Runs the tasks of a project in a window of its own: build, test, commit, publish
 - **Asks before it runs.** The first run of the tasks of a project, and every run after `.tasks` changed, needs your "yes".
 - Windows, Ubuntu and macOS. Made with [Wails](https://wails.io) (Go and a web page); no other dependencies.
 
-Status: version 0.1.0, the first step. Tasks can ask for input (text or a choice) before they start; sounds and more kinds of fields come next.
+Status: version 0.1.0, the first step. Tasks can ask for input (text or a choice) before they start, and flows run several tasks one after the other with one click, stopping at the first error. A log, a protocol and groups with their own page come next.
 
 ## Use
 

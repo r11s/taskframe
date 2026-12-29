@@ -37,7 +37,31 @@ All fields are optional. Without the file the name is the name of the folder and
 | --- | --- |
 | `name` | The name in the head of the window (bold, on the color of the project). |
 | `color` | `#rrggbb`. The head of the window has this color. The text on it is white or black, whichever reads better. Anything else is replaced by a color chosen from the name. |
-| `groups` | The order and the colors of the groups. A group that only a task names comes after these, with a color chosen from its name. |
+| `groups` | The order, the colors and the start state of the groups. A group that only a task names comes after these, with a color chosen from its name. A name like `Git/Commit` is a group inside a group: see below. |
+
+A listed group can have `"collapsed": true`: it is closed when the project opens, and its tasks are hidden until the
+person clicks the head of the group. A click on a head opens or closes the group (also with Enter or Space), and the
+window remembers the choice for each project. Closing a group closes the groups inside it. The head of a closed group
+shows ● when a task in it runs and ✗ when one has failed. The arrow keys skip tasks in closed groups.
+
+### Groups inside groups
+
+A group name with a slash, `"group": "Git/Commit"`, is the group **Commit** inside the group **Git** (two levels, the
+text after the first slash is the name). The list shows **Git** as a heading and **Commit** under it, a little
+indented. Only the groups that you want to put in a certain order or give a color have to be listed in `project.json`:
+
+```json
+"groups": [
+  { "name": "Git", "color": "#8250a8" },
+  { "name": "Git/Settings" },
+  { "name": "Git/Status" },
+  { "name": "Git/Commit" }
+]
+```
+
+A group inside another has the color of its parent unless it has one of its own. The parent need not be listed or have
+tasks of its own. Tasks that belong together go in one group (`Git/Commit` holds add, commit and push); tasks that
+are meant to run one after the other are a flow (see "Flows").
 
 ## task.json
 
@@ -59,9 +83,12 @@ Only `command` is needed.
 | `description` | A line or two under the title. |
 | `group` | The heading in the list; the group has the color from `project.json`. Tasks without a group come first. |
 | `order` | A number. Tasks are sorted by `order`, then by title. Default 0. |
-| `command` | What to run: see below. |
+| `command` | What to run: see below. A task has either a `command` or `steps`. |
+| `auto` | `true`: the window starts the task by itself when it is selected (for tasks that only show something): see "Tasks that start by themselves". |
+| `steps` | The ids of other tasks that run one after the other: this task is a flow, see "Flows". |
 | `when` | A condition that must hold for the task to be startable: see below. |
 | `fields` | Inputs that the person fills in before the start: see below. |
+| `env` | Extra environment variables for the program, like `{ "GIT_TERMINAL_PROMPT": "0" }`. See "How the command runs". |
 
 A folder in `.tasks` without a `task.json` is not a task, and neither is a folder whose name starts with a dot.
 A `task.json` that cannot be read, or has no command for this system, is shown struck through with the reason.
@@ -148,11 +175,54 @@ the words of the command as `{name}`.
 - `{name}` is shown as it is in the line "Command" of the task, not with the value.
 - Fields that are not valid make the task unusable (shown as a problem), the other tasks stay.
 
+### Tasks that start by themselves
+
+`"auto": true` is for tasks that only show something (the status of Git, the log, a file). Selecting such a task in the
+list starts it, and the output is there without a click on **Start**, which stays as "run again".
+
+- The task runs only if nothing else runs, it is not locked (`when`), it has no input that is required and empty,
+  and its last run ended at least 5 seconds ago. Otherwise the output of the last run stays, so clicking back and
+  forth does not make the output flicker.
+- It also runs when the project is opened and this task was the selected one.
+- It **never asks for the permission**: as long as `.tasks` is not allowed (see "Permission"), nothing starts by
+  itself and the person starts the task with a click, which asks.
+- A flow cannot start by itself (`auto` is ignored there). Do not use `auto` for a task that changes something.
+
+Above the output stands the date and time at which the shown run began (for a flow: its first step).
+
+### Flows
+
+A task with `steps` is a flow: it runs other tasks of the project, in the order of the list, with one click.
+
+```json
+{ "title": "Save", "group": "Git/Commit", "order": 0, "steps": ["git-add", "git-commit"] }
+```
+
+The ids are the names of the task folders. The flow has no `command`, `fields` or `env` of its own; the steps keep
+theirs. The flow panel shows the steps, each with its inputs and how it went the last time, so a commit message is
+typed once, in the place where it belongs.
+
+- A flow **stops** at the first step that ends with a code other than 0, is cancelled or can not start. The
+  steps after it do not run, and the panel says where it stopped.
+- Before the first step starts, everything that can be known is checked: every step exists and can run, every input
+  is valid, the permission is there, and the condition `when` of the first step holds. If not, nothing starts.
+- The condition `when` of each later step is looked at when its turn comes, not before. So `git init` can be
+  followed by `git add`, although `git add` is locked while there is no `.git`. A step that is locked then stops the
+  flow. A flow is locked when its own `when` is not met, or else when the first step is.
+- The permission (`.tasks` unchanged) is checked again before each step.
+- A flow has at most 20 steps, may not list itself, may not contain another flow, and may name a step only once. A flow
+  that breaks these rules is shown as a problem (`steps` not valid).
+- **Cancel** ends the running program and the steps that would follow. One flow or task runs at a time in a project.
+- The output panel shows each step that has run like a shell would: the command, what it wrote, and how it ended.
+  The list and the panel show how long ago a task ran.
+
 ### How the command runs
 
 - The working folder is the folder of the project.
 - The environment has `TASKFRAME_PROJECT`, `TASKFRAME_TASK` (the name of the folder of the task) and
-  `TASKFRAME_TASK_DIR`, besides everything that TaskFrame has itself.
+  `TASKFRAME_TASK_DIR`, besides everything that TaskFrame has itself and the variables of `env` in `task.json`. A name
+  in `env` has letters, digits and `_` and does not start with `TASKFRAME_`; a value has no control characters. A task
+  with a wrong `env` is shown as a problem.
 - Standard output and error come together into the window, as they come. Control codes of a terminal (colors,
   cursor moves) are removed, a carriage return writes over the line (progress bars), and the window keeps the
   last 5000 lines.
@@ -176,4 +246,4 @@ TaskFrame never keeps passwords or other secrets. A task that needs one has to a
 ## Not yet
 
 More kinds of fields (yes/no, a list made by a command, a text with several lines), sounds at the end of a
-task and a list of steps for one task are planned. They will be new fields in `task.json`; the files of today stay valid.
+task are planned. They will be new fields in `task.json`; the files of today stay valid.

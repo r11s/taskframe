@@ -13,6 +13,7 @@ import (
 	"runtime"
 	"sort"
 	"strings"
+	"unicode"
 )
 
 const (
@@ -41,14 +42,19 @@ func colorOr(color, name string, offset int) string {
 	return paletteColor(name, offset)
 }
 
-// Group is a heading in the list of tasks, with its color.
+// Group is a heading in the list of tasks, with its color. A name like "Git/Commit" is the group "Commit" inside
+// the group "Git" (two levels): then Parent is "Git" and Title is "Commit"; else Parent is "" and Title is the name.
 type Group struct {
-	Name  string `json:"name"`
-	Color string `json:"color"`
+	Name   string `json:"name"`
+	Title  string `json:"title"`
+	Parent string `json:"parent"`
+	Color  string `json:"color"`
+	// Collapsed: the group is closed when the window opens the project (the person can open and close it).
+	Collapsed bool `json:"collapsed"`
 }
 
 // Task is one task as the window shows it. Problem is "" when it can run, else a code: "badJson",
-// "noCommand" (none for this system), "badCommand", "badWhen" or "badFields"; Detail says more.
+// "noCommand" (none for this system), "badCommand", "badWhen", "badFields", "badEnv" or "badSteps"; Detail says more.
 type Task struct {
 	ID          string  `json:"id"`
 	Title       string  `json:"title"`
@@ -57,8 +63,14 @@ type Task struct {
 	Order       int     `json:"order"`
 	Command     string  `json:"command"` // as text, for the window
 	Fields      []Field `json:"fields"`
-	Problem     string  `json:"problem"`
-	Detail      string  `json:"detail"`
+	// Steps is the list of ids of the tasks that a flow runs one after the other ("" for an ordinary task, which has
+	// a Command). A flow has no command of its own.
+	Steps []string `json:"steps"`
+	// Auto: the window starts the task by itself when it is selected (a task that only shows something). Never set
+	// for a flow.
+	Auto    bool   `json:"auto"`
+	Problem string `json:"problem"`
+	Detail  string `json:"detail"`
 	// Blocked is "" when the condition "when" of the task holds (or there is none), else "exists" (a path that
 	// must be missing is there) or "missing" (a path that must exist is not); BlockedPath is that path.
 	Blocked     string `json:"blocked"`
@@ -83,6 +95,7 @@ type ProjectInfo struct {
 type loaded struct {
 	info     ProjectInfo
 	commands map[string][]string // by the id of the task
+	env      map[string][]string // the extra environment of a task ("NAME=value"), by the id
 }
 
 type projectFile struct {
@@ -92,13 +105,16 @@ type projectFile struct {
 }
 
 type taskFile struct {
-	Title       string          `json:"title"`
-	Description string          `json:"description"`
-	Group       string          `json:"group"`
-	Order       int             `json:"order"`
-	Command     json.RawMessage `json:"command"`
-	When        *whenFile       `json:"when"`
-	Fields      []Field         `json:"fields"`
+	Title       string            `json:"title"`
+	Description string            `json:"description"`
+	Group       string            `json:"group"`
+	Order       int               `json:"order"`
+	Command     json.RawMessage   `json:"command"`
+	When        *whenFile         `json:"when"`
+	Fields      []Field           `json:"fields"`
+	Steps       []string          `json:"steps"`
+	Auto        bool              `json:"auto"`
+	Env         map[string]string `json:"env"`
 }
 
 // whenFile is the condition of a task: paths in the project folder that must be missing or must exist.
@@ -147,7 +163,7 @@ func projectName(abs string) string {
 
 // loadProject reads the project at path. goos is the system the commands are for.
 func loadProject(path, goos string) loaded {
-	out := loaded{commands: map[string][]string{}}
+	out := loaded{commands: map[string][]string{}, env: map[string][]string{}}
 	abs, err := filepath.Abs(path)
 	if err != nil {
 		out.info = ProjectInfo{Path: path, Err: "notFound", Detail: err.Error()}
@@ -179,16 +195,6 @@ func loadProject(path, goos string) loaded {
 		info.Name = strings.TrimSpace(pj.Name)
 	}
 	info.Color = colorOr(pj.Color, info.Name, 0)
-	seen := map[string]bool{}
-	for _, g := range pj.Groups {
-		name := strings.TrimSpace(g.Name)
-		if name == "" || seen[name] {
-			continue
-		}
-		seen[name] = true
-		info.Groups = append(info.Groups, Group{Name: name, Color: colorOr(g.Color, name, 3)})
-	}
-
 	// the tasks: one folder each, with task.json
 	entries, err := os.ReadDir(root)
 	if err != nil {
@@ -209,7 +215,7 @@ func loadProject(path, goos string) loaded {
 			continue
 		}
 		var tf taskFile
-		task := Task{ID: id, Fields: []Field{}}
+		task := Task{ID: id, Fields: []Field{}, Steps: []string{}}
 		if err := json.Unmarshal(data, &tf); err != nil {
 			task.Title, task.Problem, task.Detail = id, "badJson", err.Error()
 			info.Tasks = append(info.Tasks, task)
@@ -220,9 +226,22 @@ func loadProject(path, goos string) loaded {
 			task.Title = id
 		}
 		task.Description = strings.TrimSpace(tf.Description)
-		task.Group = strings.TrimSpace(tf.Group)
+		task.Group = normalizeGroup(tf.Group)
 		task.Order = tf.Order
-		args, problem := commandFor(tf.Command, goos)
+		task.Auto = tf.Auto && len(tf.Steps) == 0
+		var args []string
+		var problem string
+		if len(tf.Steps) > 0 {
+			// a flow: the tasks that it runs one after the other; it has no command, fields or environment of its own
+			for _, step := range tf.Steps {
+				task.Steps = append(task.Steps, strings.TrimSpace(step))
+			}
+			if len(tf.Command) > 0 && string(tf.Command) != "null" || len(tf.Fields) > 0 || len(tf.Env) > 0 {
+				problem, task.Detail = "badSteps", "a task with steps has no command, fields or env: it takes them from its steps"
+			}
+		} else {
+			args, problem = commandFor(tf.Command, goos)
+		}
 		if problem == "" && tf.When != nil {
 			if detail := checkWhen(tf.When); detail != "" {
 				problem, task.Detail = "badWhen", detail
@@ -230,21 +249,30 @@ func loadProject(path, goos string) loaded {
 				task.Blocked, task.BlockedPath = blockedBy(tf.When, abs)
 			}
 		}
-		if problem == "" {
+		if problem == "" && len(task.Steps) == 0 {
 			if fields, detail := checkFields(tf.Fields); detail != "" {
 				problem, task.Detail = "badFields", detail
 			} else {
 				task.Fields = fields
 			}
 		}
+		var env []string
+		if problem == "" && len(task.Steps) == 0 {
+			var detail string
+			if env, detail = checkEnv(tf.Env); detail != "" {
+				problem, task.Detail = "badEnv", detail
+			}
+		}
 		if problem != "" {
 			task.Problem = problem
-		} else {
+		} else if len(task.Steps) == 0 {
 			task.Command = displayCommand(args)
 			out.commands[id] = args
+			out.env[id] = env
 		}
 		info.Tasks = append(info.Tasks, task)
 	}
+	checkFlows(info.Tasks)
 	sort.SliceStable(info.Tasks, func(i, j int) bool {
 		a, b := info.Tasks[i], info.Tasks[j]
 		if a.Order != b.Order {
@@ -255,13 +283,7 @@ func loadProject(path, goos string) loaded {
 		}
 		return a.ID < b.ID
 	})
-	// groups that only the tasks name come after the listed ones
-	for _, task := range info.Tasks {
-		if task.Group != "" && !seen[task.Group] {
-			seen[task.Group] = true
-			info.Groups = append(info.Groups, Group{Name: task.Group, Color: paletteColor(task.Group, 3)})
-		}
-	}
+	info.Groups = arrangeGroups(pj.Groups, info.Tasks)
 	info.HasTasks = len(info.Tasks) > 0
 	out.info = info
 	return out
@@ -371,3 +393,171 @@ func projectHead(path string) (name, color string, ok bool) {
 
 // thisSystem is the name of the system for the commands.
 var thisSystem = runtime.GOOS
+
+// normalizeGroup is the name of a group as it is used: blanks around the parts removed, and "Parent/Child" kept only
+// when both parts are there (else the slashes are dropped).
+func normalizeGroup(name string) string {
+	name = strings.TrimSpace(name)
+	if i := strings.Index(name, "/"); i >= 0 {
+		parent, child := strings.TrimSpace(name[:i]), strings.TrimSpace(name[i+1:])
+		if parent != "" && child != "" {
+			return parent + "/" + child
+		}
+		return strings.TrimSpace(strings.Trim(name, "/ \t"))
+	}
+	return name
+}
+
+// splitGroup is the parent and the title of a normalized group name.
+func splitGroup(name string) (parent, title string) {
+	if i := strings.Index(name, "/"); i > 0 {
+		return name[:i], name[i+1:]
+	}
+	return "", name
+}
+
+// arrangeGroups makes the list of groups for the window: the ones of project.json first, in its order, then those that
+// only a task names; a group inside another comes right after its parent (which is added if nobody listed it). A
+// group has its own color if project.json gives a valid one; else a group inside another has the color of the parent,
+// and a group of the top level one chosen from its name.
+func arrangeGroups(listed []Group, tasks []Task) []Group {
+	var names []string
+	raw := map[string]string{}
+	collapsed := map[string]bool{}
+	add := func(name, color string) {
+		if name == "" {
+			return
+		}
+		if parent, _ := splitGroup(name); parent != "" {
+			if _, ok := raw[parent]; !ok {
+				names = append(names, parent)
+				raw[parent] = ""
+			}
+		}
+		if _, ok := raw[name]; ok {
+			if raw[name] == "" && colorPattern.MatchString(color) {
+				raw[name] = color
+			}
+			return
+		}
+		names = append(names, name)
+		if colorPattern.MatchString(color) {
+			raw[name] = strings.ToLower(color)
+		} else {
+			raw[name] = ""
+		}
+	}
+	for _, g := range listed {
+		add(normalizeGroup(g.Name), g.Color)
+		if g.Collapsed && normalizeGroup(g.Name) != "" {
+			collapsed[normalizeGroup(g.Name)] = true
+		}
+	}
+	for _, task := range tasks {
+		add(task.Group, "")
+	}
+	resolved := map[string]string{}
+	out := make([]Group, 0, len(names))
+	emit := func(name string) {
+		parent, title := splitGroup(name)
+		color := raw[name]
+		if color == "" {
+			if parent != "" {
+				color = resolved[parent]
+			} else {
+				color = paletteColor(name, 3)
+			}
+		}
+		resolved[name] = color
+		out = append(out, Group{Name: name, Title: title, Parent: parent, Color: color, Collapsed: collapsed[name]})
+	}
+	for _, top := range names {
+		if parent, _ := splitGroup(top); parent != "" {
+			continue
+		}
+		emit(top)
+		for _, name := range names {
+			if parent, _ := splitGroup(name); parent == top {
+				emit(name)
+			}
+		}
+	}
+	return out
+}
+
+var envName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
+
+// checkEnv tests the "env" of a task.json and makes the "NAME=value" words for the program (in the order of the
+// names). The second result is "" or what is wrong. TASKFRAME_ names are TaskFrame's own.
+func checkEnv(env map[string]string) ([]string, string) {
+	if len(env) > 20 {
+		return nil, "more than 20 entries in env"
+	}
+	names := make([]string, 0, len(env))
+	for name, value := range env {
+		if !envName.MatchString(name) || strings.HasPrefix(strings.ToUpper(name), "TASKFRAME_") {
+			return nil, fmt.Sprintf("env: %q is not a name for the environment", name)
+		}
+		if len(value) > 1000 || strings.IndexFunc(value, unicode.IsControl) >= 0 {
+			return nil, fmt.Sprintf("env: the value of %s is not valid", name)
+		}
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	pairs := make([]string, len(names))
+	for i, name := range names {
+		pairs[i] = name + "=" + env[name]
+	}
+	return pairs, ""
+}
+
+const maxSteps = 20
+
+// checkFlows looks at the steps of every flow: each must be an ordinary task that can run. A flow with a wrong step
+// can not run ("badSteps"). A flow that has no condition of its own is locked while its first step is (the later
+// steps are looked at when their turn comes).
+func checkFlows(tasks []Task) {
+	byID := make(map[string]*Task, len(tasks))
+	for i := range tasks {
+		byID[tasks[i].ID] = &tasks[i]
+	}
+	for i := range tasks {
+		flow := &tasks[i]
+		if len(flow.Steps) == 0 || flow.Problem != "" {
+			continue
+		}
+		if detail := checkSteps(flow, byID); detail != "" {
+			flow.Problem, flow.Detail = "badSteps", detail
+			continue
+		}
+		if flow.Blocked == "" {
+			first := byID[flow.Steps[0]]
+			flow.Blocked, flow.BlockedPath = first.Blocked, first.BlockedPath
+		}
+	}
+}
+
+// checkSteps says what is wrong with the steps of a flow ("" if nothing).
+func checkSteps(flow *Task, byID map[string]*Task) string {
+	if len(flow.Steps) > maxSteps {
+		return fmt.Sprintf("more than %d steps", maxSteps)
+	}
+	seen := map[string]bool{}
+	for _, id := range flow.Steps {
+		step := byID[id]
+		switch {
+		case id == flow.ID:
+			return "a flow can not have itself as a step"
+		case step == nil:
+			return fmt.Sprintf("step %q: there is no such task", id)
+		case len(step.Steps) > 0:
+			return fmt.Sprintf("step %q is a flow itself (a flow does not run flows)", id)
+		case step.Problem != "":
+			return fmt.Sprintf("step %q can not run (%s)", id, step.Problem)
+		case seen[id]:
+			return fmt.Sprintf("step %q is there twice", id)
+		}
+		seen[id] = true
+	}
+	return ""
+}

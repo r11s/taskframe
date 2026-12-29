@@ -9,5 +9,10 @@ node_modules/
 _to_delete/
 temp/
 
+# Editor leftovers
+*.swp
+*.swo
+*~
+
 # Created by macOS
 .DS_Store

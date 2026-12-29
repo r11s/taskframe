@@ -1,8 +1,8 @@
 {
   "title": "Commit",
   "description": "Saves what was added as one commit. Nothing added: Git says so, and nothing happens.",
-  "group": "Git",
-  "order": 4,
+  "group": "Git/Commit",
+  "order": 2,
   "command": ["git", "commit", "-m", "{message}"],
   "fields": [
     {

@@ -15,10 +15,18 @@ type sink struct {
 	mu     sync.Mutex
 	output map[string]*strings.Builder
 	done   chan doneEvent
+	seq    chan seqDoneEvent
+	order  []string // "start:<task>" and "done:<task>", in the order they came
 }
 
 func newSink() *sink {
-	return &sink{output: map[string]*strings.Builder{}, done: make(chan doneEvent, 4)}
+	return &sink{output: map[string]*strings.Builder{}, done: make(chan doneEvent, 16), seq: make(chan seqDoneEvent, 4)}
+}
+
+func (e *sink) events() string {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return strings.Join(e.order, " ")
 }
 
 func (e *sink) emit(name string, data any) {
@@ -31,7 +39,12 @@ func (e *sink) emit(name string, data any) {
 		}
 		e.output[ev.Project].WriteString(ev.Text)
 	case doneEvent:
+		e.order = append(e.order, "done:"+ev.Task)
 		e.done <- ev
+	case startedEvent:
+		e.order = append(e.order, "start:"+ev.Task)
+	case seqDoneEvent:
+		e.seq <- ev
 	}
 }
 

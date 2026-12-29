@@ -2,7 +2,7 @@
 // nothing from a task.json can become markup), and it knows no Go call.
 
 import { t, decimalSign } from "./i18n.js";
-import { formatDuration, markOf } from "./model.js";
+import { closedMark, formatDuration, isHidden, markOf } from "./model.js";
 import { textOn } from "./color.js";
 
 // el makes an element: el("button", { className: "x", onclick: fn }, "text", child).
@@ -21,7 +21,7 @@ export function el(tag, props = {}, ...children) {
   return node;
 }
 
-const MARKS = { running: "●", ok: "✓", fail: "✗", stop: "■" };
+export const MARKS = { running: "●", ok: "✓", fail: "✗", stop: "■" };
 
 // setProjectColors puts the color of the project (and the text on it) into the page.
 export function setProjectColors(color) {
@@ -37,21 +37,44 @@ function setVars(node, vars) {
   for (const [name, value] of Object.entries(vars)) node.style.setProperty(name, value);
 }
 
-// renderList shows the groups with their tasks. options: { selected, running, statuses (id -> status), onSelect(id) }.
+// renderList shows the groups with their tasks. A group inside another is indented under it; a flow (a task that runs
+// other tasks) has a ▶ before its name. A group head is a button that opens and closes the group; the head of a
+// closed group shows when something in it runs or has failed. options: { selected, running, statuses (id -> status),
+// open (Map name -> boolean), onSelect(id), onToggle(name) }.
 export function renderList(container, groups, projectColor, options) {
   container.replaceChildren();
   container.setAttribute("aria-label", t("tasksLabel"));
   const onlyLoose = groups.length === 1 && groups[0].name === "";
   for (const group of groups) {
     const color = group.color || projectColor;
-    const head = el("div", { className: "group-head" + (group.name === "" ? " plain" : ""), role: "presentation" }, group.name === "" ? (onlyLoose ? "" : t("ungrouped")) : group.name);
-    setVars(head, groupVars(color));
-    if (!(onlyLoose && group.name === "")) container.append(head);
+    const title = group.name === "" ? (onlyLoose ? "" : t("ungrouped")) : group.title;
+    const hidden = isHidden(group, options.open);
+    const own = options.open.get(group.name) !== false;
+    if (group.name !== "" && !(group.parent && options.open.get(group.parent) === false)) {
+      const inside = groups.filter(g => g.name === group.name || g.parent === group.name).flatMap(g => g.tasks);
+      const mark = own ? "" : closedMark(inside, options.statuses, options.running);
+      const head = el("button", {
+        type: "button",
+        className: "group-head" + (group.level ? " sub" : "") + (own ? "" : " closed") + (!own && inside.some(task => task.id === options.selected) ? " holds-selected" : ""),
+        title: t(own ? "closeGroup" : "openGroup"),
+        dataset: { group: group.name },
+      }, el("span", { className: "chevron" }, own ? "▾" : "▸"), el("span", { className: "group-title" }, title), el("span", { className: "mark " + mark }, MARKS[mark] || ""));
+      head.setAttribute("aria-expanded", String(own));
+      setVars(head, groupVars(color));
+      head.addEventListener("click", () => options.onToggle(group.name));
+      container.append(head);
+    } else if (group.name === "" && !onlyLoose) {
+      const head = el("div", { className: "group-head plain", role: "presentation" }, title);
+      setVars(head, groupVars(color));
+      container.append(head);
+    }
+    if (hidden) continue;
     for (const task of group.tasks) {
       const mark = markOf(options.statuses[task.id], options.running === task.id);
+      const flow = (task.steps ?? []).length > 0;
       const item = el("button", {
         type: "button",
-        className: "item" + (task.problem ? " problem" : "") + (task.blocked ? " blocked" : ""),
+        className: "item" + (task.problem ? " problem" : "") + (task.blocked ? " blocked" : "") + (flow ? " flow" : "") + (group.level ? " sub" : ""),
         title: task.problem ? problemText(task) : task.blocked ? blockedText(task) : task.description || task.title,
         dataset: { id: task.id },
       }, el("span", { className: "item-title" }, task.title), el("span", { className: "mark " + mark }, MARKS[mark] || ""));
@@ -63,29 +86,60 @@ export function renderList(container, groups, projectColor, options) {
   }
 }
 
-// fieldId is the id of the input of a field, so that its label and the window can find it.
-export const fieldId = name => "field-" + name;
+// renderSteps shows the steps of a flow, each with its inputs. steps: [{ task, color, values }]. Marks and times
+// are filled in by updateSteps.
+export function renderSteps(container, steps) {
+  container.replaceChildren();
+  container.setAttribute("aria-label", t("stepsLabel"));
+  steps.forEach(({ task, color, values }, index) => {
+    const fields = el("div", { className: "step-fields" });
+    renderFields(fields, task.id, task.fields ?? [], values, (name, text) => { values[name] = text; });
+    const head = el("div", { className: "step-head" },
+      el("span", { className: "mark" }),
+      el("span", { className: "step-no" }, String(index + 1)),
+      el("strong", {}, task.title),
+      el("code", {}, task.command),
+      el("span", { className: "step-state" }));
+    const item = el("li", { className: "step", dataset: { step: task.id } }, head, fields);
+    setVars(item, groupVars(color));
+    container.append(item);
+  });
+}
+
+// updateSteps puts the state of each step into the list made by renderSteps. info(id) -> { mark, text }.
+export function updateSteps(container, info) {
+  for (const item of container.querySelectorAll(".step")) {
+    const { mark, text } = info(item.dataset.step);
+    const node = item.querySelector(".mark");
+    node.className = "mark " + mark;
+    node.textContent = MARKS[mark] || "";
+    item.querySelector(".step-state").textContent = text;
+  }
+}
+
+// fieldId is the id of the input of a field of a task, so that its label and the window can find it.
+export const fieldId = (task, name) => `field-${task}-${name}`;
 
 // renderFields makes the inputs of a task: a line for each field, a text input or a list of choices. values (name ->
-// text) gives what stands in the inputs; onChange(name, text) says what the person typed.
-export function renderFields(container, fields, values, onChange) {
+// text) gives what stands in the inputs; onChange(name, text) says what the person typed. task is the id of the task.
+export function renderFields(container, task, fields, values, onChange) {
   container.replaceChildren();
   container.hidden = fields.length === 0;
   container.setAttribute("aria-label", t("fieldsLabel"));
   for (const field of fields) {
     let input;
     if (field.type === "choice") {
-      input = el("select", { id: fieldId(field.name) }, field.options.map(option => el("option", { value: option }, option)));
+      input = el("select", { id: fieldId(task, field.name) }, field.options.map(option => el("option", { value: option }, option)));
       input.value = values[field.name] ?? field.default;
     } else {
       input = el("input", {
-        id: fieldId(field.name), type: "text", value: values[field.name] ?? "", placeholder: field.placeholder,
+        id: fieldId(task, field.name), type: "text", value: values[field.name] ?? "", placeholder: field.placeholder,
         autocomplete: "off", maxLength: 2000,
       });
     }
     if (field.required) input.setAttribute("aria-required", "true");
     input.addEventListener("input", () => onChange(field.name, input.value));
-    const label = el("label", { htmlFor: fieldId(field.name) }, field.label || field.name, field.required && el("span", { className: "req", title: t("required") }, " *"));
+    const label = el("label", { htmlFor: fieldId(task, field.name) }, field.label || field.name, field.required && el("span", { className: "req", title: t("required") }, " *"));
     container.append(el("div", { className: "field" }, label, input));
   }
 }

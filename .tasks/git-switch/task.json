@@ -1,8 +1,8 @@
 {
   "title": "Switch branch",
   "description": "Goes to a branch that exists (see Branches). Git refuses when changes would be lost.",
-  "group": "Git",
-  "order": 8,
+  "group": "Git/Branches",
+  "order": 3,
   "command": ["git", "switch", "{name}"],
   "fields": [
     {

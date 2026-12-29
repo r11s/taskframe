@@ -1,8 +1,8 @@
 {
   "title": "New branch",
   "description": "Makes a new branch from where you are now and switches to it.",
-  "group": "Git",
-  "order": 7,
+  "group": "Git/Branches",
+  "order": 2,
   "command": ["git", "switch", "-c", "{name}"],
   "fields": [
     {

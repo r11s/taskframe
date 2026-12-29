@@ -1,0 +1,7 @@
+{
+  "title": "Check and build",
+  "description": "The three checks, and when they all pass the build. Close the running TaskFrame first: Windows does not let a program that runs be replaced.",
+  "group": "Build",
+  "order": 0,
+  "steps": ["vet", "test", "npm-test", "build"]
+}

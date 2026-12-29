@@ -18,14 +18,15 @@ type TaskService struct {
 	emit func(name string, data any) // an event to all windows (they pick theirs by the project)
 
 	mu       sync.Mutex
-	runs     map[string]*run // the task that runs, by project
+	runs     map[string]*run      // the task that runs, by project
+	seqs     map[string]*sequence // the sequence that runs, by project
 	nextRun  int
 	wins     []*pwin
 	quitting bool
 }
 
 func newTaskService(mem *memory) *TaskService {
-	return &TaskService{mem: mem, runs: map[string]*run{}, emit: func(string, any) {}}
+	return &TaskService{mem: mem, runs: map[string]*run{}, seqs: map[string]*sequence{}, emit: func(string, any) {}}
 }
 
 // Result is the answer of the calls that give nothing else. Err is "" or a code.

@@ -46,7 +46,11 @@ for (const code of goCodes) {
   ok(`err_${code}` in texts.de, `missing: err_${code}`);
 }
 const project = readFileSync(path.join(root, "project.go"), "utf8");
-for (const code of ["badJson", "noCommand", "badCommand", "badWhen", "badFields"]) ok(`problem_${code}` in texts.de, `missing: problem_${code}`);
+for (const code of ["badJson", "noCommand", "badCommand", "badWhen", "badFields", "badEnv", "badSteps"]) ok(`problem_${code}` in texts.de, `missing: problem_${code}`);
+for (const key of ["stepsLabel", "stepRunning", "stepNever", "agoNow", "agoMin", "agoHour", "agoDay"]) ok(key in texts.de, `missing: ${key}`);
+for (const code of ["failed", "cancelled", "blocked", "untrusted", "startFailed", "busy"]) ok(`seqStopped_${code}` in texts.de, `missing: seqStopped_${code}`);
+const sequenceGo = readFileSync(path.join(root, "sequence.go"), "utf8");
+for (const code of ["failed", "cancelled", "blocked", "untrusted"]) ok(sequenceGo.includes(`"${code}"`), `Go does not use ${code} in a sequence`);
 for (const code of ["fieldRequired", "badValue"]) ok(`err_${code}` in texts.de, `missing: err_${code}`);
 ok(readFileSync(path.join(root, "fields.go"), "utf8").includes('"fieldRequired"'), "Go does not use fieldRequired");
 for (const kind of ["noCommand", "badCommand"]) ok(project.includes(`"${kind}"`), `Go does not use ${kind}`);
@@ -123,6 +127,25 @@ const grouped = model.groupTasks([task("a"), task("b", "Check"), task("c", "Git"
 eq(grouped.map(g => [g.name, g.tasks.map(x => x.id)]), [["", ["a", "d"]], ["Git", ["c", "e"]], ["Check", ["b"]]], "groups in order, loose first, empty ones left out");
 eq(model.groupTasks([], groups), [], "no tasks, no groups");
 eq(model.visualOrder(grouped).map(x => x.id), ["a", "d", "c", "e", "b"], "the order of the list");
+{
+  // groups inside groups: the parent has a heading even without tasks of its own; a group without tasks is left out
+  const tree = [
+    { name: "Git", title: "Git", parent: "", color: "#1" },
+    { name: "Git/Commit", title: "Commit", parent: "Git", color: "#1" },
+    { name: "Git/Status", title: "Status", parent: "Git", color: "#1" },
+    { name: "Git/Empty", title: "Empty", parent: "Git", color: "#1" },
+    { name: "Check", title: "Check", parent: "", color: "#2" },
+    { name: "Unused", title: "Unused", parent: "", color: "#3" },
+  ];
+  const result = model.groupTasks([task("a", "Git/Commit"), task("b", "Git/Status"), task("c", "Check"), task("d", "Git/Commit"), task("e")], tree);
+  eq(result.map(g => g.name), ["", "Git", "Git/Commit", "Git/Status", "Check"], "headings, parents first");
+  eq(result.map(g => g.level), [0, 0, 1, 1, 0], "levels");
+  eq(result.find(g => g.name === "Git").tasks, [], "a parent without tasks of its own");
+  eq(result.find(g => g.name === "Git/Commit").tasks.map(x => x.id), ["a", "d"], "tasks of a subgroup");
+  eq(result.find(g => g.name === "Git/Commit").title, "Commit", "the title of a subgroup");
+  eq(model.visualOrder(result).map(x => x.id), ["e", "a", "d", "b", "c"], "the order of the list with subgroups");
+  eq(model.groupTasks([task("x", "Nowhere/Sub")], tree).map(g => g.name), [""], "an unknown group is shown with the loose tasks");
+}
 const flat = model.visualOrder(grouped);
 eq(model.pickTask(flat, "c"), "c", "the wanted task");
 eq(model.pickTask(flat, "gone"), "a", "else the first");
@@ -153,7 +176,19 @@ eq(model.formatDuration(3720000), "1 h 2 min", "hours");
 eq(model.formatDuration(7200000), "2 h", "full hours");
 eq(model.formatDuration(-1), "", "no negative time");
 
-eq(model.endStatus({ code: 0, cancelled: false, ms: 5 }), { kind: "done", code: 0, ms: 5 }, "done");
+eq(model.endStatus({ code: 0, cancelled: false, ms: 5 }, 99), { kind: "done", code: 0, ms: 5, at: 99 }, "done");
+eq(model.seqStatus({ stopped: "", ms: 7 }, 1), { kind: "done", code: 0, ms: 7, at: 1 }, "a flow that went well");
+eq(model.seqStatus({ stopped: "failed", code: 3, ms: 7 }, 1), { kind: "failed", code: 3, ms: 7, at: 1 }, "a flow that failed at a step");
+eq(model.seqStatus({ stopped: "cancelled", ms: 7 }, 1).kind, "cancelled", "a flow that was cancelled");
+eq(model.seqStatus({ stopped: "blocked", ms: 0 }, 1).kind, "startFailed", "a flow that could not go on");
+eq(model.agoParts(5000), ["agoNow"], "just now");
+eq(model.agoParts(-5000), ["agoNow"], "a clock that is a little ahead");
+eq(model.agoParts(5 * 60000 + 1), ["agoMin", 5], "minutes");
+eq(model.agoParts(3 * 3600000), ["agoHour", 3], "hours");
+eq(model.agoParts(49 * 3600000), ["agoDay", 2], "days");
+eq(model.showCommand("git commit -m {message} -- {path} {project}", { message: "fix the list", path: "." }), 'git commit -m "fix the list" -- . {project}', "the command as it ran");
+eq(model.showCommand("echo {x}", { x: "" }), 'echo ""', "an empty value");
+eq(model.showCommand("echo {x}", { x: 'a"b' }), 'echo "a\\"b"', "a quote in a value");
 eq(model.endStatus({ code: 2, cancelled: false, ms: 5 }).kind, "failed", "failed");
 eq(model.endStatus({ code: -1, cancelled: true, ms: 5 }).kind, "cancelled", "cancelled");
 eq([model.markOf(null, false), model.markOf({ kind: "done" }, false), model.markOf({ kind: "failed" }, false), model.markOf({ kind: "cancelled" }, false), model.markOf({ kind: "done" }, true)], ["", "ok", "fail", "stop", "running"], "marks");
@@ -161,5 +196,50 @@ eq([model.markOf(null, false), model.markOf({ kind: "done" }, false), model.mark
 eq(model.projectUrl("C:\\Users\\a b\\p&q"), "/?project=C%3A%5CUsers%5Ca%20b%5Cp%26q", "the address of a project");
 eq(model.projectOfSearch(model.projectUrl("/home/x y/p").slice(1)), "/home/x y/p", "the project from the address");
 eq(model.projectOfSearch(""), "", "no project");
+
+// --- Closed groups ---
+{
+  const made = model.groupTasks([{ id: "a", group: "G" }], [{ name: "G", title: "G", parent: "", color: "#000000", collapsed: true }]);
+  eq(made.find(g => g.name === "G").collapsed, true, "groupTasks keeps collapsed");
+  const tasksOf = (...ids) => ids.map(id => ({ id }));
+  const gs = [
+    { name: "Check", parent: "", collapsed: false, tasks: tasksOf("vet") },
+    { name: "Git", parent: "", tasks: [] },
+    { name: "Git/Settings", parent: "Git", collapsed: true, tasks: tasksOf("config") },
+    { name: "Git/Commit", parent: "Git", tasks: tasksOf("add", "commit") },
+  ];
+  const open = model.openGroups(gs, {});
+  eq([...open], [["Check", true], ["Git", true], ["Git/Settings", false], ["Git/Commit", true]], "collapsed from project.json");
+  eq(model.openGroups(gs, { "Git/Settings": true, Check: false }).get("Git/Settings"), true, "the person's choice beats the default");
+  eq(model.openGroups(gs, { Check: "yes" }).get("Check"), true, "a saved value that is no boolean is ignored");
+  eq(model.visibleTasks(gs, open).map(x => x.id), ["vet", "add", "commit"], "closed group hides its tasks");
+  const git = new Map(open).set("Git", false);
+  eq(model.visibleTasks(gs, git).map(x => x.id), ["vet"], "a closed parent hides the groups inside");
+  eq(model.neighbourVisible(gs, open, "vet", 1), "add", "arrow down skips the closed group");
+  eq(model.neighbourVisible(gs, open, "add", -1), "vet", "arrow up skips the closed group");
+  eq(model.neighbourVisible(gs, open, "commit", 1), "commit", "the same at the end");
+  eq(model.neighbourVisible(gs, open, "config", 1), "add", "from a task in a closed group: the next visible");
+  eq(model.neighbourVisible(gs, open, "config", -1), "vet", "and the one before");
+  eq(model.neighbourVisible(gs, open, "gone", 1), "vet", "an unknown task: the first visible");
+  eq(model.neighbourVisible(gs, new Map([["Check", false], ["Git", false]]), "vet", 1), "vet", "nothing visible: stay");
+  eq(model.closedMark(tasksOf("a", "b"), {}, "b"), "running", "a task runs");
+  eq(model.closedMark(tasksOf("a", "b"), { a: { kind: "failed" }, b: { kind: "done" } }, ""), "fail", "a task failed");
+  eq(model.closedMark(tasksOf("a"), { a: { kind: "done" } }, ""), "", "nothing to report");
+}
+
+
+// --- Date and time above the output; tasks that start by themselves ---
+{
+  const at = new Date(2026, 11, 29, 14, 3, 7).getTime();
+  eq(model.formatStamp(at, "de"), "29.12.2026 14:03:07", "date and time, German");
+  eq(model.formatStamp(at, "en"), "2026-12-29 14:03:07", "date and time, English");
+  eq(model.formatStamp(0, "de"), "", "no moment");
+  eq(model.formatStamp(undefined, "de"), "", "unknown moment");
+  eq(model.autoDue(null, 1000), true, "never run: due");
+  eq(model.autoDue({ kind: "done", at: 1000 }, 3000), false, "ended 2 s ago: still fresh");
+  eq(model.autoDue({ kind: "done", at: 1000 }, 6000), true, "ended 5 s ago: due");
+  eq(model.autoDue({ kind: "failed", at: 1000 }, 2000), false, "also after a failure");
+  eq(model.autoDue({ kind: "startFailed" }, 2000), true, "a status without a time: due");
+}
 
 console.log(`logic: ok (${checks} checks)`);

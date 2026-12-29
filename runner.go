@@ -22,12 +22,14 @@ const flushEvery = 40 * time.Millisecond
 type outputEvent struct {
 	Project string `json:"project"`
 	Run     int    `json:"run"`
+	Task    string `json:"task"`
 	Text    string `json:"text"`
 }
 
 type doneEvent struct {
 	Project   string `json:"project"`
 	Run       int    `json:"run"`
+	Task      string `json:"task"`
 	Code      int    `json:"code"`
 	Cancelled bool   `json:"cancelled"`
 	Ms        int64  `json:"ms"`
@@ -37,88 +39,65 @@ type doneEvent struct {
 type run struct {
 	id        int
 	project   string
+	task      string
 	cmd       *exec.Cmd
 	cancelled atomic.Bool
-	finished  chan struct{}
+	finished  chan struct{} // the program and its output are over
+	ended     chan struct{} // the "task:done" event has been sent; code is valid from here on
+	code      int
 }
 
-// RunResult is the answer to Run. Err is "" (it started), or "noProject", "noTask", "problem", "blocked"
+// RunResult is the answer to Run and RunMany. Err is "" (it started), or "noProject", "noTask", "problem", "blocked"
 // (the condition "when" of the task does not hold; Detail: the path), "untrusted" (Detail: "new" or "changed"),
-// "fieldRequired" or "badValue" (Detail: the field), "busy" or "startFailed".
+// "fieldRequired" or "badValue" (Detail: the field), "busy" or "startFailed". Task is the task that the error is about.
 type RunResult struct {
 	Err     string `json:"err"`
 	Detail  string `json:"detail"`
+	Task    string `json:"task"`
 	Run     int    `json:"run"`
 	Command string `json:"command"`
 }
 
-// Run starts a task. The task is found by its id in the project as it is now on the disk: the window cannot name
-// a program by itself. values are what the person put into the fields of the task (by the name of the field).
+// Run starts one task: a sequence of one (see RunMany). values are what the person put into its fields.
 func (s *TaskService) Run(project, id string, values map[string]string) RunResult {
-	l := loadProject(project, thisSystem)
-	if l.info.Err != "" {
-		return RunResult{Err: "noProject", Detail: l.info.Detail}
-	}
-	var task *Task
-	for i := range l.info.Tasks {
-		if l.info.Tasks[i].ID == id {
-			task = &l.info.Tasks[i]
-		}
-	}
-	if task == nil {
-		return RunResult{Err: "noTask", Detail: id}
-	}
-	args, ok := l.commands[id]
-	if !ok {
-		return RunResult{Err: "problem", Detail: task.Problem}
-	}
-	// The condition is looked at again now, not as it was when the window read the project.
-	if task.Blocked != "" {
-		return RunResult{Err: "blocked", Detail: task.BlockedPath}
-	}
-	checked, bad := checkValues(task.Fields, values)
-	if bad.Err != "" {
-		return bad
-	}
-	if status := s.trustStatus(l.info.Path); status != "" {
-		return RunResult{Err: "untrusted", Detail: status, Command: task.Command}
-	}
-	return s.start(l.info.Path, id, args, task.Command, checked)
+	return s.RunMany(project, []string{id}, map[string]map[string]string{id: values})
 }
 
 // start runs the command in the folder of the project.
-func (s *TaskService) start(project, id string, args []string, shown string, values map[string]string) RunResult {
+func (s *TaskService) start(project, id string, args, env []string, shown string, values map[string]string, index, total int) (*run, RunResult) {
 	key := sameKey(project)
 	s.mu.Lock()
 	if s.runs[key] != nil {
 		s.mu.Unlock()
-		return RunResult{Err: "busy"}
+		return nil, RunResult{Err: "busy", Task: id}
 	}
 	taskDir := filepath.Join(project, tasksFolder, id)
 	words := expand(args, project, taskDir, values)
 	cmd := exec.Command(words[0], words[1:]...)
 	cmd.Dir = project
-	cmd.Env = append(os.Environ(), "TASKFRAME_PROJECT="+project, "TASKFRAME_TASK="+id, "TASKFRAME_TASK_DIR="+taskDir)
+	cmd.Env = append(os.Environ(), env...)
+	cmd.Env = append(cmd.Env, "TASKFRAME_PROJECT="+project, "TASKFRAME_TASK="+id, "TASKFRAME_TASK_DIR="+taskDir)
 	prepare(cmd)
 	reader, writer, err := os.Pipe()
 	if err != nil {
 		s.mu.Unlock()
-		return RunResult{Err: "startFailed", Detail: err.Error()}
+		return nil, RunResult{Err: "startFailed", Detail: err.Error(), Task: id}
 	}
 	cmd.Stdout, cmd.Stderr = writer, writer
 	if err := cmd.Start(); err != nil {
 		s.mu.Unlock()
 		reader.Close()
 		writer.Close()
-		return RunResult{Err: "startFailed", Detail: startError(err, words[0])}
+		return nil, RunResult{Err: "startFailed", Detail: startError(err, words[0]), Task: id}
 	}
 	writer.Close() // only the program writes now
 	s.nextRun++
-	r := &run{id: s.nextRun, project: project, cmd: cmd, finished: make(chan struct{})}
+	r := &run{id: s.nextRun, project: project, task: id, cmd: cmd, finished: make(chan struct{}), ended: make(chan struct{})}
 	s.runs[key] = r
 	s.mu.Unlock()
+	s.emit("task:started", startedEvent{Project: project, Run: r.id, Task: id, Index: index, Total: total}) // before any output
 	go s.pump(r, reader, key)
-	return RunResult{Run: r.id, Command: shown}
+	return r, RunResult{Run: r.id, Task: id, Command: shown}
 }
 
 // startError says in a few words why a program did not start.
@@ -153,7 +132,7 @@ func (s *TaskService) pump(r *run, source *os.File, key string) {
 		timer = nil
 		mu.Unlock()
 		if text != "" {
-			s.emit("task:output", outputEvent{Project: r.project, Run: r.id, Text: text})
+			s.emit("task:output", outputEvent{Project: r.project, Run: r.id, Task: r.task, Text: text})
 		}
 	}
 	add := func(text string) {
@@ -212,7 +191,9 @@ func (s *TaskService) pump(r *run, source *os.File, key string) {
 	delete(s.runs, key)
 	s.mu.Unlock()
 	close(r.finished)
-	s.emit("task:done", doneEvent{Project: r.project, Run: r.id, Code: code, Cancelled: r.cancelled.Load(), Ms: time.Since(began).Milliseconds()})
+	r.code = code
+	s.emit("task:done", doneEvent{Project: r.project, Run: r.id, Task: r.task, Code: code, Cancelled: r.cancelled.Load(), Ms: time.Since(began).Milliseconds()})
+	close(r.ended)
 }
 
 // Cancel stops the task that runs in the project, with everything it started.
@@ -227,6 +208,9 @@ func (s *TaskService) Cancel(project string) {
 func (s *TaskService) cancelKey(key string) {
 	s.mu.Lock()
 	r := s.runs[key]
+	if q := s.seqs[key]; q != nil {
+		q.cancelled.Store(true) // the steps that follow do not start either
+	}
 	s.mu.Unlock()
 	if r == nil {
 		return
@@ -248,6 +232,9 @@ func (s *TaskService) stopAll() {
 	var runs []*run
 	for _, r := range s.runs {
 		runs = append(runs, r)
+	}
+	for _, q := range s.seqs {
+		q.cancelled.Store(true)
 	}
 	s.mu.Unlock()
 	for _, r := range runs {

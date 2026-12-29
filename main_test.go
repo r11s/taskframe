@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"os"
+	"strconv"
 	"time"
 )
 
@@ -19,8 +20,25 @@ func init() {
 			fmt.Println("args:", os.Args[1:])
 		}
 		os.Exit(3)
+	case "env":
+		fmt.Println("TF_TEST_VAR=" + os.Getenv("TF_TEST_VAR"))
+		os.Exit(0)
 	case "oem":
 		os.Stdout.Write([]byte{'g', 0x84, 'n', 'g', 0x81, 0xe1, '\n'}) // "gäng" + ü + ß in code page 850
+		os.Exit(0)
+	case "step": // the first argument says what it does: a number (the exit code), "sleep" or "mkgit"
+		switch os.Args[1] {
+		case "sleep":
+			fmt.Println("sleeping")
+			time.Sleep(60 * time.Second)
+		case "mkgit":
+			os.MkdirAll(".git", 0o755)
+			fmt.Println("made .git")
+		default:
+			code, _ := strconv.Atoi(os.Args[1])
+			fmt.Println("step", os.Args[2:])
+			os.Exit(code)
+		}
 		os.Exit(0)
 	case "sleep":
 		fmt.Println("started")

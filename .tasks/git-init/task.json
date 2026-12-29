@@ -1,8 +1,10 @@
 {
   "title": "Init",
   "description": "Creates the Git repository. Only possible while there is no .git in the project: with one it is locked, so it cannot be started by mistake.",
-  "group": "Git",
-  "order": 0,
+  "group": "Git/Settings",
+  "order": 1,
   "command": ["git", "init"],
-  "when": { "missing": ".git" }
+  "when": {
+    "missing": ".git"
+  }
 }
