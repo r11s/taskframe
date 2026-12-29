@@ -1,0 +1,10 @@
+{
+  "name": "taskframe",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "TaskFrame: the tasks of a project in a window of its own",
+  "scripts": {
+    "test": "node tools/test-logic.mjs"
+  }
+}

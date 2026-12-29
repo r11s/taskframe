@@ -1,0 +1,7 @@
+{
+  "title": "Log",
+  "description": "The last 15 commits.",
+  "group": "Git",
+  "order": 5,
+  "command": ["git", "log", "--oneline", "-15"]
+}

@@ -1,0 +1,7 @@
+{
+  "title": "Changes",
+  "description": "Which files changed since the last commit (the ones that are not added yet).",
+  "group": "Git",
+  "order": 2,
+  "command": ["git", "diff", "--stat"]
+}

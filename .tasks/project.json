@@ -1,0 +1,9 @@
+{
+  "name": "TaskFrame",
+  "color": "#2f6fb3",
+  "groups": [
+    { "name": "Check", "color": "#2e8b6f" },
+    { "name": "Build", "color": "#a35a17" },
+    { "name": "Git", "color": "#8250a8" }
+  ]
+}

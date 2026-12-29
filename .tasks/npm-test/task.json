@@ -1,0 +1,7 @@
+{
+  "title": "Tests of the page",
+  "description": "The tests of frontend/js (needs Node).",
+  "group": "Check",
+  "order": 3,
+  "command": ["npm", "test"]
+}

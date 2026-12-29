@@ -1,0 +1,7 @@
+{
+  "title": "go vet",
+  "description": "Looks for mistakes in the Go code.",
+  "group": "Check",
+  "order": 1,
+  "command": ["go", "vet", "./..."]
+}

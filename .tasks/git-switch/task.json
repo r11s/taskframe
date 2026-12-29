@@ -1,0 +1,19 @@
+{
+  "title": "Switch branch",
+  "description": "Goes to a branch that exists (see Branches). Git refuses when changes would be lost.",
+  "group": "Git",
+  "order": 8,
+  "command": ["git", "switch", "{name}"],
+  "fields": [
+    {
+      "name": "name",
+      "label": "Name",
+      "required": true,
+      "placeholder": "for example main",
+      "pattern": "[A-Za-z0-9][A-Za-z0-9._/-]*"
+    }
+  ],
+  "when": {
+    "exists": ".git"
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "title": "go test",
+  "description": "The tests of the Go side.",
+  "group": "Check",
+  "order": 2,
+  "command": ["go", "test", "-count=1", "./..."]
+}

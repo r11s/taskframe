@@ -1,0 +1,19 @@
+{
+  "title": "Build",
+  "description": "Builds the program for this system. Close the TaskFrame that runs from this folder first, or the file cannot be written.",
+  "group": "Build",
+  "command": {
+    "windows": [
+      "powershell",
+      "-NoProfile",
+      "-ExecutionPolicy",
+      "Bypass",
+      "-File",
+      "{project}/build-windows.ps1"
+    ],
+    "default": [
+      "sh",
+      "{project}/build-unix.sh"
+    ]
+  }
+}

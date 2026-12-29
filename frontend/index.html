@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>TaskFrame</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body data-view="start">
+  <header id="head">
+    <div id="head-title">
+      <span id="head-name">TaskFrame</span>
+      <span id="head-path"></span>
+    </div>
+    <div id="head-actions">
+      <button id="reload" type="button" hidden>↻</button>
+      <button id="open" type="button"></button>
+    </div>
+  </header>
+  <div id="message" role="alert" hidden></div>
+  <main id="work">
+    <section id="view-start">
+      <img id="logo" src="img/taskframe.png" alt="" width="96" height="96">
+      <h1 id="start-title"></h1>
+      <p id="start-hint"></p>
+      <h2 id="recent-title"></h2>
+      <ul id="recent"></ul>
+      <p id="start-version"></p>
+    </section>
+    <section id="view-empty">
+      <h2 id="empty-title"></h2>
+      <p id="empty-text"></p>
+      <pre id="empty-example"></pre>
+      <p id="empty-more"></p>
+      <button id="create-example" type="button"></button>
+    </section>
+    <section id="view-error">
+      <p id="error-text"></p>
+    </section>
+    <section id="view-tasks">
+      <nav id="list"></nav>
+      <article id="task">
+        <header id="task-head">
+          <div id="task-line">
+            <h2 id="task-title"></h2>
+            <span id="task-group"></span>
+          </div>
+          <p id="task-desc"></p>
+          <p id="task-cmd"><span id="task-cmd-label"></span> <code id="task-cmd-text"></code></p>
+          <p id="task-block" role="status" hidden></p>
+        </header>
+        <div id="fields" hidden></div>
+        <pre id="output" tabindex="0"></pre>
+        <footer id="task-foot">
+          <button id="start" type="button"></button>
+          <button id="cancel" type="button"></button>
+          <button id="clear" type="button"></button>
+          <span id="status" role="status"></span>
+        </footer>
+      </article>
+    </section>
+  </main>
+  <dialog id="trust">
+    <h2 id="trust-title"></h2>
+    <p id="trust-why"></p>
+    <p id="trust-command"></p>
+    <p id="trust-text"></p>
+    <div id="trust-buttons">
+      <button id="trust-cancel" type="button"></button>
+      <button id="trust-allow" type="button"></button>
+    </div>
+  </dialog>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

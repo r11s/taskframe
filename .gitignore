@@ -1,0 +1,13 @@
+*.exe
+
+# Built on the Mac or on Linux
+/taskframe
+/taskframe.app/
+
+# Downloads and own notes
+node_modules/
+_to_delete/
+temp/
+
+# Created by macOS
+.DS_Store

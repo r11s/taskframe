@@ -1,0 +1,6 @@
+{
+  "title": "Status",
+  "group": "Git",
+  "order": 1,
+  "command": ["git", "status", "-sb"]
+}

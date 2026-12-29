@@ -1,0 +1,141 @@
+// fields.go: the input fields of a task (the "fields" in task.json): what the person types or chooses before the
+// start, and how it is checked. The values go into the words of the command as {name}; the command is never run by a
+// shell, so a value is always one word and can not start another program.
+
+package main
+
+import (
+	"fmt"
+	"regexp"
+	"strings"
+	"unicode"
+)
+
+const (
+	maxFields = 12
+	maxValue  = 2000 // bytes of one value
+)
+
+var fieldName = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]*$`)
+
+// Field is one input of a task. Type is "text" (one line) or "choice" (one of Options). For a text field,
+// Pattern (if there is one) must match the whole value.
+type Field struct {
+	Name        string   `json:"name"`
+	Label       string   `json:"label"`
+	Type        string   `json:"type"`
+	Default     string   `json:"default"`
+	Placeholder string   `json:"placeholder"`
+	Required    bool     `json:"required"`
+	Options     []string `json:"options"`
+	Pattern     string   `json:"pattern"`
+	re          *regexp.Regexp
+}
+
+// shown is the name of a field for the person.
+func (f Field) shown() string {
+	if f.Label != "" {
+		return f.Label
+	}
+	return f.Name
+}
+
+// checkFields tests the fields of a task.json and completes them (type, default). The second result is "" or
+// what is wrong, for the window.
+func checkFields(in []Field) ([]Field, string) {
+	if len(in) > maxFields {
+		return nil, fmt.Sprintf("more than %d fields", maxFields)
+	}
+	seen := map[string]bool{}
+	out := make([]Field, 0, len(in))
+	for i, f := range in {
+		if !fieldName.MatchString(f.Name) {
+			return nil, fmt.Sprintf("field %d: the name must be letters, digits and _, and start with a letter", i+1)
+		}
+		if f.Name == "project" || f.Name == "task" {
+			return nil, fmt.Sprintf("field %q: the name is taken by {%s}", f.Name, f.Name)
+		}
+		if seen[f.Name] {
+			return nil, fmt.Sprintf("field %q is there twice", f.Name)
+		}
+		seen[f.Name] = true
+		f.Label = strings.TrimSpace(f.Label)
+		switch f.Type {
+		case "", "text":
+			f.Type = "text"
+			f.Options = nil
+			if f.Pattern != "" {
+				re, err := regexp.Compile(`^(?:` + f.Pattern + `)$`)
+				if err != nil {
+					return nil, fmt.Sprintf("field %q: pattern: %v", f.Name, err)
+				}
+				f.re = re
+			}
+		case "choice":
+			if len(f.Options) == 0 {
+				return nil, fmt.Sprintf("field %q: a choice needs options", f.Name)
+			}
+			have := map[string]bool{}
+			for _, o := range f.Options {
+				if o == "" || have[o] {
+					return nil, fmt.Sprintf("field %q: options must be different and not empty", f.Name)
+				}
+				have[o] = true
+			}
+			if !have[f.Default] {
+				f.Default = f.Options[0]
+			}
+			f.Required, f.Placeholder, f.Pattern = false, "", ""
+		default:
+			return nil, fmt.Sprintf("field %q: unknown type %q (text or choice)", f.Name, f.Type)
+		}
+		if f.Type == "text" && f.Default != "" {
+			if _, bad := checkValues([]Field{f}, map[string]string{}); bad.Err != "" {
+				return nil, fmt.Sprintf("field %q: the default does not fit", f.Name)
+			}
+		}
+		out = append(out, f)
+	}
+	return out, ""
+}
+
+// checkValues takes what the window sent for the fields. The first result is the value of each field (the default for
+// one that was not sent); in the second, Err is "" or what is wrong ("fieldRequired", "badValue"; Detail: the field).
+func checkValues(fields []Field, given map[string]string) (map[string]string, RunResult) {
+	values := make(map[string]string, len(fields))
+	for _, f := range fields {
+		v, sent := given[f.Name]
+		if !sent {
+			v = f.Default
+		}
+		if f.Type == "text" {
+			v = strings.TrimSpace(v)
+		}
+		if len(v) > maxValue || strings.IndexFunc(v, unicode.IsControl) >= 0 {
+			return nil, RunResult{Err: "badValue", Detail: f.shown()}
+		}
+		switch {
+		case f.Type == "choice":
+			if !contains(f.Options, v) {
+				return nil, RunResult{Err: "badValue", Detail: f.shown()}
+			}
+		case v == "":
+			if f.Required {
+				return nil, RunResult{Err: "fieldRequired", Detail: f.shown()}
+			}
+		case f.re != nil && !f.re.MatchString(v):
+			return nil, RunResult{Err: "badValue", Detail: f.shown()}
+		}
+		values[f.Name] = v
+	}
+	return values, RunResult{}
+}
+
+func contains(list []string, s string) bool {
+	for _, x := range list {
+		if x == s {
+			return true
+		}
+	}
+	return false
+}
