@@ -1,17 +1,31 @@
 // taskform.js: the form of the task editor as data, and its conversion to and from the text of task.json. No page
-// and no Go in here (tested with Node). What the form does not know (fields, env, anything new) is kept in "extra" and
-// written back unchanged, so editing a task never loses a part of it.
+// and no Go in here (tested with Node). What the form does not know (anything new) is kept in "extra" (and, for a
+// field, in its own "extra") and written back unchanged, so editing a task never loses a part of it.
+
+const clean = words => words.filter(word => word !== "");
 
 export const SYSTEMS = ["windows", "linux", "darwin", "default"];
 
 // The keys in the order the files have them; the rest follows in the order it came.
-const KEYS = ["title", "description", "group", "order", "auto", "command", "steps", "fields", "env", "when"];
+const KEYS = ["title", "description", "group", "order", "auto", "command", "steps", "fields", "env", "okCodes", "when"];
+
+// The keys of a field in the order the files have them, and the ones the form can show (the rest stays in extra).
+const FIELD_KEYS = ["name", "label", "type", "default", "placeholder", "required", "options", "optionsFrom", "pattern"];
+
+export const emptyField = () => ({
+  name: "", label: "", type: "text", default: "", placeholder: "", required: false, pattern: "",
+  hadType: true, // a text field that had no "type" in the file gets none when it is written back
+  source: "list", // for a choice: "list" (options) or "command" (optionsFrom)
+  options: [""], optionsFrom: [""],
+  extra: [], // [[key, value]] of the keys of this field that the form does not know
+});
 
 export function emptyForm() {
   return {
     title: "", description: "", group: "", order: "0", auto: false,
     kind: "command", mode: "all", words: [""], systems: { windows: [""], linux: [""], darwin: [""], default: [""] },
     steps: [], exists: [], missing: [],
+    fields: [], env: [], okCodes: "", // env: [{ name, value }]; okCodes: the text "1, 2"
     extra: [], // [[key, value]] of the keys that the form does not know
     hadOrder: false,
   };
@@ -70,20 +84,99 @@ export function fromObject(obj) {
         }
         break;
       }
+      case "fields": {
+        const parsed = fieldsFromValue(value);
+        if (parsed.error) return parsed;
+        form.fields = parsed.fields;
+        break;
+      }
+      case "env":
+        if (value === null || typeof value !== "object" || Array.isArray(value)) return { error: '"env" is not an object' };
+        for (const [name, v] of Object.entries(value)) {
+          if (typeof v !== "string") return { error: `"env": the value of ${name} is not a text` };
+          form.env.push({ name, value: v });
+        }
+        break;
+      case "okCodes":
+        if (!Array.isArray(value) || !value.every(Number.isInteger)) return { error: '"okCodes" is not a list of whole numbers' };
+        form.okCodes = value.join(", ");
+        break;
       default:
         extra.push([key, value]);
     }
   }
-  // a file with steps and a command: the command stays (the check will say that it is wrong)
-  if (form.kind === "flow" && "command" in obj) {
-    extra.push(["command", obj.command]);
-    form.mode = "all";
-    form.words = [""];
-    form.systems = emptyForm().systems;
+  // a file with steps and a command (or fields, env, okCodes): they stay as they are (the check says that it is wrong)
+  if (form.kind === "flow") {
+    for (const key of ["command", "fields", "env", "okCodes"]) if (key in obj) extra.push([key, obj[key]]);
+    const blank = emptyForm();
+    Object.assign(form, { mode: "all", words: [""], systems: blank.systems, fields: [], env: [], okCodes: "" });
   }
   form.extra = extra;
   return { form };
 }
+
+const FIELD_TEXTS = ["name", "label", "type", "default", "placeholder", "pattern"];
+
+// fieldsFromValue makes the fields of the form from the "fields" of the file: { fields } or { error }.
+function fieldsFromValue(value) {
+  if (!Array.isArray(value)) return { error: '"fields" is not a list' };
+  const fields = [];
+  for (const [i, item] of value.entries()) {
+    const where = `field ${i + 1}`;
+    if (item === null || typeof item !== "object" || Array.isArray(item)) return { error: `${where} is not an object` };
+    const field = emptyField();
+    field.hadType = "type" in item;
+    for (const [key, v] of Object.entries(item)) {
+      if (FIELD_TEXTS.includes(key)) {
+        if (typeof v !== "string") return { error: `${where}: "${key}" is not a text` };
+        field[key] = v;
+      } else if (key === "required") {
+        if (typeof v !== "boolean") return { error: `${where}: "required" is not true or false` };
+        field.required = v;
+      } else if (key === "options" || key === "optionsFrom") {
+        if (!isStrings(v)) return { error: `${where}: "${key}" is not a list of texts` };
+        field[key] = v.length ? [...v] : [""];
+        if (key === "optionsFrom" && v.length) field.source = "command";
+      } else {
+        field.extra.push([key, v]);
+      }
+    }
+    if (field.type === "") field.type = "text";
+    if (field.type !== "text" && field.type !== "choice") return { error: `${where}: the type "${field.type}" is not text or choice` };
+    fields.push(field);
+  }
+  return { fields };
+}
+
+// fieldToObject makes the object of one field for task.json (what does not apply to its type is left out).
+function fieldToObject(f) {
+  const out = {};
+  const put = (key, value) => { if (value !== "" && value !== undefined) out[key] = value; };
+  put("name", f.name);
+  put("label", f.label);
+  if (f.type !== "text" || f.hadType) out.type = f.type;
+  put("default", f.default);
+  if (f.type === "text") {
+    put("placeholder", f.placeholder);
+    if (f.required) out.required = true;
+    if (f.pattern !== "") out.pattern = f.pattern;
+  } else if (f.source === "command") {
+    out.optionsFrom = clean(f.optionsFrom);
+  } else {
+    out.options = clean(f.options);
+  }
+  const extra = new Map(f.extra);
+  const sorted = {};
+  for (const key of FIELD_KEYS) {
+    if (key in out) sorted[key] = out[key];
+    else if (extra.has(key)) sorted[key] = extra.get(key);
+  }
+  for (const [key, value] of f.extra) if (!(key in sorted)) sorted[key] = value;
+  return sorted;
+}
+
+// okCodesToValue: "1, 2" -> [1, 2]; a word that is no whole number stays as text, so that the check says what is wrong.
+export const okCodesToValue = text => text.split(/[\s,;]+/).filter(Boolean).map(word => (/^-?\d+$/.test(word) ? Number.parseInt(word, 10) : word));
 
 // fromText parses a text and makes the form: { form } or { error }.
 export function fromText(text) {
@@ -91,8 +184,6 @@ export function fromText(text) {
   try { obj = JSON.parse(text); } catch (error) { return { error: String(error.message ?? error) }; }
   return fromObject(obj);
 }
-
-const clean = words => words.filter(word => word !== "");
 
 // toObject makes the object for task.json from the form, with the keys in the order of the files.
 export function toObject(form) {
@@ -118,6 +209,14 @@ export function toObject(form) {
       }
       if (Object.keys(bySystem).length) known.command = bySystem;
     }
+  }
+  if (form.kind !== "flow") {
+    if (form.fields.length) known.fields = form.fields.map(fieldToObject);
+    const env = {};
+    for (const { name, value } of form.env) if (name.trim() !== "") env[name.trim()] = value;
+    if (Object.keys(env).length) known.env = env;
+    const codes = okCodesToValue(form.okCodes);
+    if (codes.length) known.okCodes = codes;
   }
   const when = {};
   if (form.exists.some(p => p !== "")) when.exists = form.exists.filter(p => p !== "");

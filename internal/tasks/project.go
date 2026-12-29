@@ -54,7 +54,7 @@ type Group struct {
 }
 
 // Task is one task as the window shows it. Problem is "" when it can run, else a code: "badJson",
-// "noCommand" (none for this system), "badCommand", "badWhen", "badFields", "badEnv" or "badSteps"; Detail says more.
+// "noCommand" (none for this system), "badCommand", "badWhen", "badFields", "badEnv", "badOkCodes" or "badSteps"; Detail says more.
 type Task struct {
 	ID          string  `json:"id"`
 	Title       string  `json:"title"`
@@ -63,6 +63,8 @@ type Task struct {
 	Order       int     `json:"order"`
 	Command     string  `json:"command"` // as text, for the window
 	Fields      []Field `json:"fields"`
+	// OkCodes are exit codes (besides 0) that count as success: a program that answers a question with 1.
+	OkCodes []int `json:"okCodes"`
 	// Steps is the list of ids of the tasks that a flow runs one after the other ("" for an ordinary task, which has
 	// a Command). A flow has no command of its own.
 	Steps []string `json:"steps"`
@@ -115,6 +117,7 @@ type taskFile struct {
 	Steps       []string          `json:"steps"`
 	Auto        bool              `json:"auto"`
 	Env         map[string]string `json:"env"`
+	OkCodes     []int             `json:"okCodes"`
 }
 
 // whenFile is the condition of a task: paths in the project folder that must be missing or must exist.
@@ -254,7 +257,7 @@ func readTasks(root, abs, goos string, out *Loaded) ([]Task, error) {
 // and Detail; one that can run as a program also gives its command words and environment.
 func parseTask(id string, data []byte, goos, abs string) (task Task, args []string, env []string) {
 	var tf taskFile
-	task = Task{ID: id, Fields: []Field{}, Steps: []string{}}
+	task = Task{ID: id, Fields: []Field{}, Steps: []string{}, OkCodes: []int{}}
 	if err := json.Unmarshal(data, &tf); err != nil {
 		task.Title, task.Problem, task.Detail = id, "badJson", err.Error()
 		return task, nil, nil
@@ -273,8 +276,8 @@ func parseTask(id string, data []byte, goos, abs string) (task Task, args []stri
 		for _, step := range tf.Steps {
 			task.Steps = append(task.Steps, strings.TrimSpace(step))
 		}
-		if len(tf.Command) > 0 && string(tf.Command) != "null" || len(tf.Fields) > 0 || len(tf.Env) > 0 {
-			problem, task.Detail = "badSteps", "a task with steps has no command, fields or env: it takes them from its steps"
+		if len(tf.Command) > 0 && string(tf.Command) != "null" || len(tf.Fields) > 0 || len(tf.Env) > 0 || len(tf.OkCodes) > 0 {
+			problem, task.Detail = "badSteps", "a task with steps has no command, fields, env or okCodes: it takes them from its steps"
 		}
 	} else {
 		args, problem = commandFor(tf.Command, goos)
@@ -297,6 +300,14 @@ func parseTask(id string, data []byte, goos, abs string) (task Task, args []stri
 		var detail string
 		if env, detail = checkEnv(tf.Env); detail != "" {
 			problem, task.Detail = "badEnv", detail
+		}
+	}
+	if problem == "" && len(task.Steps) == 0 {
+		codes, detail := checkOkCodes(tf.OkCodes)
+		if detail != "" {
+			problem, task.Detail = "badOkCodes", detail
+		} else {
+			task.OkCodes = codes
 		}
 	}
 	if problem != "" {
@@ -498,6 +509,37 @@ func arrangeGroups(listed []Group, tasks []Task) []Group {
 		}
 	}
 	return out
+}
+
+func containsInt(list []int, n int) bool {
+	for _, v := range list {
+		if v == n {
+			return true
+		}
+	}
+	return false
+}
+
+// maxOkCodes is how many exit codes a task may list.
+const maxOkCodes = 10
+
+// checkOkCodes tests the "okCodes" of a task.json: whole numbers from 1 to 255, each once. The second result is ""
+// or what is wrong. 0 always counts as success, so it need not be listed (and is dropped when it is).
+func checkOkCodes(in []int) ([]int, string) {
+	out := []int{}
+	if len(in) > maxOkCodes {
+		return nil, fmt.Sprintf("more than %d exit codes in okCodes", maxOkCodes)
+	}
+	for _, code := range in {
+		if code < 0 || code > 255 {
+			return nil, fmt.Sprintf("okCodes: %d is not an exit code (0 to 255)", code)
+		}
+		if code == 0 || containsInt(out, code) {
+			continue
+		}
+		out = append(out, code)
+	}
+	return out, ""
 }
 
 var envName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)

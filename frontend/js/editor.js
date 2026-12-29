@@ -3,7 +3,7 @@
 // added, a kind chosen) calls env.rebuild(selector to focus afterwards).
 
 import { t } from "./i18n.js";
-import { move, SYSTEMS, withoutIndex, extraKeys } from "./taskform.js";
+import { move, SYSTEMS, withoutIndex, extraKeys, emptyField } from "./taskform.js";
 import { el } from "./view.js";
 
 // The selector of the field in row n (counting from 1) of a list, to put the cursor there after a rebuild.
@@ -44,6 +44,61 @@ const labelled = (text, control, hint) => [
   el("div", { className: "ed-row" }, el("span", { className: "ed-label" }, text), control),
   ...(hint ? [el("p", { className: "ed-hint" }, hint)] : []),
 ];
+
+const MAX_FIELDS = 12;
+const MAX_ENV = 20;
+
+// The selector of the first input of field n (counting from 1), to put the cursor there after a rebuild.
+const focusField = n => `.ed-fields .ed-field:nth-child(${n}) .ed-fname`;
+
+// One input field of the task: its own box with the controls for its kind.
+function fieldEditor(env, form, i) {
+  const f = form.fields[i];
+  const text = (key, label, props = {}) => {
+    const input = el("input", { type: "text", value: f[key], spellcheck: false, ...props });
+    input.addEventListener("input", () => { f[key] = input.value; env.changed(); });
+    return el("div", { className: "ed-row" }, el("span", { className: "ed-label" }, label), input);
+  };
+  const rebuild = (list, n) => { form.fields = list; env.rebuild(n ? focusField(n) : ""); };
+  const name = text("name", t("editFieldName"), { className: "ed-fname", maxLength: 40 });
+  const type = el("select", {}, el("option", { value: "text" }, t("editFieldText")), el("option", { value: "choice" }, t("editFieldChoice")));
+  type.value = f.type;
+  type.addEventListener("change", () => { f.type = type.value; env.rebuild(""); });
+  const box = el("fieldset", { className: "ed-field" },
+    el("legend", {}, t("editFieldNo", i + 1)),
+    el("div", { className: "ed-field-tools" },
+      el("button", { type: "button", title: t("editUp"), disabled: i === 0, onclick: () => rebuild(move(form.fields, i, -1), i) }, "▲"),
+      el("button", { type: "button", title: t("editDown"), disabled: i === form.fields.length - 1, onclick: () => rebuild(move(form.fields, i, 1), i + 2) }, "▼"),
+      el("button", { type: "button", title: t("editRemove"), onclick: () => rebuild(withoutIndex(form.fields, i), 0) }, "✕")),
+    name,
+    text("label", t("editFieldLabel")),
+    el("div", { className: "ed-row" }, el("span", { className: "ed-label" }, t("editFieldType")), type));
+  if (f.type === "text") {
+    const required = el("input", { type: "checkbox", checked: f.required });
+    required.addEventListener("change", () => { f.required = required.checked; env.changed(); });
+    box.append(
+      text("default", t("editFieldDefault")),
+      text("placeholder", t("editFieldPlaceholder")),
+      text("pattern", t("editFieldPattern")),
+      el("p", { className: "ed-hint" }, t("editFieldPatternHint")),
+      el("div", { className: "ed-row" }, el("span", { className: "ed-label" }, ""), el("label", {}, required, " " + t("editFieldRequired"))));
+  } else {
+    const sources = el("div", { className: "ed-choices", role: "radiogroup" });
+    for (const [value, label] of [["list", t("editFieldFixed")], ["command", t("editFieldFrom")]]) {
+      const radio = el("input", { type: "radio", name: "ed-source-" + i, value, checked: f.source === value });
+      radio.addEventListener("change", () => { f.source = value; env.rebuild(""); });
+      sources.append(el("label", {}, radio, label));
+    }
+    box.append(text("default", t("editFieldDefault")), el("div", { className: "ed-row" }, el("span", { className: "ed-label" }, t("editFieldOptions")), sources));
+    if (f.source === "command") {
+      box.append(listEditor(env, { name: `from-${i}`, get: () => f.optionsFrom, set: v => { f.optionsFrom = v; }, add: t("editAddWord") }),
+        el("p", { className: "ed-hint" }, t("editFieldFromHint")));
+    } else {
+      box.append(listEditor(env, { name: `options-${i}`, get: () => f.options, set: v => { f.options = v; }, add: t("editAddOption"), mono: false }));
+    }
+  }
+  return box;
+}
 
 // renderEditorId shows the name of the task: a field for a new one, text for an old one.
 export function renderEditorId(container, edit, env) {
@@ -118,6 +173,32 @@ export function renderEditorBody(container, edit, env) {
     }
     command.append(el("p", { className: "ed-help" }, t("editCommandHelp")));
     container.append(el("div", { className: "ed-row" }, el("label", { className: "ed-label", htmlFor: "ed-auto" }, ""), el("label", {}, auto, " " + t("editAuto"))), command);
+
+    // the input fields
+    const fields = el("div", { className: "ed-fields" }, form.fields.map((_, i) => fieldEditor(env, form, i)));
+    container.append(el("fieldset", { className: "ed-sec" },
+      el("legend", {}, t("editFields")),
+      el("p", { className: "ed-help" }, t("editFieldsHelp")),
+      fields,
+      el("button", { type: "button", className: "ed-add", disabled: form.fields.length >= MAX_FIELDS, onclick: () => { form.fields = [...form.fields, emptyField()]; env.rebuild(focusField(form.fields.length)); } }, t("editAddField"))));
+
+    // the environment
+    const rows = el("div", { className: "ed-list ed-env", dataset: { list: "env" } });
+    form.env.forEach((row, i) => {
+      const name = el("input", { type: "text", value: row.name, placeholder: t("editEnvName"), spellcheck: false, "aria-label": t("editEnvName") + " " + (i + 1) });
+      name.addEventListener("input", () => { row.name = name.value; env.changed(); });
+      const value = el("input", { type: "text", value: row.value, placeholder: t("editEnvValue"), spellcheck: false, "aria-label": t("editEnvValue") + " " + (i + 1) });
+      value.addEventListener("input", () => { row.value = value.value; env.changed(); });
+      rows.append(el("div", { className: "ed-item" }, name, el("span", {}, "="), value,
+        el("button", { type: "button", title: t("editRemove"), onclick: () => { form.env = withoutIndex(form.env, i); env.rebuild(""); } }, "✕")));
+    });
+    rows.append(el("button", { type: "button", className: "ed-add", disabled: form.env.length >= MAX_ENV, onclick: () => { form.env = [...form.env, { name: "", value: "" }]; env.rebuild(focusRow("env", form.env.length)); } }, t("editAddEnv")));
+    container.append(el("fieldset", { className: "ed-sec" }, el("legend", {}, t("editEnv")), el("p", { className: "ed-help" }, t("editEnvHelp")), rows));
+
+    // the exit codes that are fine
+    const codes = el("input", { type: "text", id: "ed-okcodes", value: form.okCodes, placeholder: "1", spellcheck: false });
+    codes.addEventListener("input", () => { form.okCodes = codes.value; env.changed(); });
+    container.append(el("fieldset", { className: "ed-sec" }, el("legend", {}, t("editOkCodes")), el("p", { className: "ed-help" }, t("editOkCodesHelp")), codes));
   }
 
   // the condition

@@ -222,3 +222,27 @@ func TestWhen(t *testing.T) {
 		t.Errorf("with .git and go.mod: %+v", got)
 	}
 }
+
+func TestOkCodes(t *testing.T) {
+	for _, tc := range []struct {
+		json    string
+		problem string
+		want    []int
+	}{
+		{`{"command":["x"]}`, "", []int{}},
+		{`{"command":["x"],"okCodes":[1,2,1,0]}`, "", []int{1, 2}},
+		{`{"command":["x"],"okCodes":[256]}`, "badOkCodes", nil},
+		{`{"command":["x"],"okCodes":[-1]}`, "badOkCodes", nil},
+		{`{"command":["x"],"okCodes":[1,2,3,4,5,6,7,8,9,10,11]}`, "badOkCodes", nil},
+		{`{"steps":["a"],"okCodes":[1]}`, "badSteps", nil},
+	} {
+		task, _, _ := parseTask("t", []byte(tc.json), "linux", "/p")
+		if task.Problem != tc.problem {
+			t.Errorf("%s: problem %q, want %q (%s)", tc.json, task.Problem, tc.problem, task.Detail)
+			continue
+		}
+		if tc.problem == "" && !reflect.DeepEqual(task.OkCodes, tc.want) {
+			t.Errorf("%s: okCodes %v, want %v", tc.json, task.OkCodes, tc.want)
+		}
+	}
+}

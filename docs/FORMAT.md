@@ -87,6 +87,7 @@ Only `command` is needed.
 | `auto` | `true`: the window starts the task by itself when it is selected (for tasks that only show something): see "Tasks that start by themselves". |
 | `steps` | The ids of other tasks that run one after the other: this task is a flow, see "Flows". |
 | `when` | A condition that must hold for the task to be startable: see below. |
+| `okCodes` | Exit codes besides 0 that count as success, like `[1]` for `git check-ignore`, which answers "no" with 1. See "How the command runs". |
 | `fields` | Inputs that the person fills in before the start: see below. |
 | `env` | Extra environment variables for the program, like `{ "GIT_TERMINAL_PROMPT": "0" }`. See "How the command runs". |
 
@@ -237,7 +238,7 @@ A task with `steps` is a flow: it runs other tasks of the project, in the order 
 { "title": "Save", "group": "Git/Commit", "order": 0, "steps": ["git-add", "git-commit"] }
 ```
 
-The ids are the names of the task folders. The flow has no `command`, `fields` or `env` of its own; the steps keep
+The ids are the names of the task folders. The flow has no `command`, `fields`, `env` or `okCodes` of its own; the steps keep
 theirs. The flow panel shows the steps, each with its inputs and how it went the last time, so a commit message is
 typed once, in the place where it belongs.
 
@@ -262,6 +263,9 @@ typed once, in the place where it belongs.
   `TASKFRAME_TASK_DIR`, besides everything that TaskFrame has itself and the variables of `env` in `task.json`. A name
   in `env` has letters, digits and `_` and does not start with `TASKFRAME_`; a value has no control characters. A task
   with a wrong `env` is shown as a problem.
+- The program ends with a code. 0 is success. A code in `okCodes` (a list of whole numbers from 1 to 255, at most 10,
+  for example `"okCodes": [1]`) counts as success too, and is shown and passed on as 0, so a flow goes on after it.
+  Any other code is a failure. A wrong `okCodes` is shown as a problem.
 - Standard output and error come together into the window, as they come. Control codes of a terminal (colors,
   cursor moves) are removed, a carriage return writes over the line (progress bars), and the window keeps the
   last 5000 lines.

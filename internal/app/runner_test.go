@@ -247,3 +247,41 @@ func TestRunBlocked(t *testing.T) {
 		t.Errorf("with .git: %+v", r)
 	}
 }
+
+func TestRunOkCodes(t *testing.T) {
+	for _, tc := range []struct {
+		ok   []int
+		want int
+	}{{[]int{3}, 0}, {[]int{1, 3}, 0}, {[]int{4}, 3}, {nil, 3}} {
+		s, ev, project := testService(t, "echo")
+		raw, _ := json.Marshal(map[string]any{"title": "T", "command": []string{os.Args[0]}, "okCodes": tc.ok})
+		write(t, filepath.Join(project, ".tasks", "t", "task.json"), string(raw))
+		s.Trust(project)
+		if r := s.Run(project, "t", nil); r.Err != "" {
+			t.Fatalf("%v: %+v", tc.ok, r)
+		}
+		if done := waitDone(t, ev); done.Code != tc.want {
+			t.Errorf("okCodes %v: the program ended with 3, reported %d, want %d", tc.ok, done.Code, tc.want)
+		}
+	}
+}
+
+func TestOkCodesInAFlowStepKeepTheFlowGoing(t *testing.T) {
+	s, ev, project := testService(t, "echo")
+	raw, _ := json.Marshal(map[string]any{"title": "T", "command": []string{os.Args[0]}, "okCodes": []int{3}})
+	write(t, filepath.Join(project, ".tasks", "t", "task.json"), string(raw))
+	write(t, filepath.Join(project, ".tasks", "u", "task.json"), string(raw))
+	write(t, filepath.Join(project, ".tasks", "f", "task.json"), `{"title":"F","steps":["t","u"]}`)
+	s.Trust(project)
+	if r := s.Run(project, "f", nil); r.Err != "" {
+		t.Fatal(r)
+	}
+	select {
+	case end := <-ev.seq:
+		if end.Stopped != "" {
+			t.Fatalf("the flow stopped: %+v", end)
+		}
+	case <-time.After(20 * time.Second):
+		t.Fatal("the flow did not end")
+	}
+}

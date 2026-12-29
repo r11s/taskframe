@@ -130,7 +130,7 @@ func (s *Service) RunMany(project string, ids []string, values map[string]map[st
 	}
 	s.seqs[key] = q
 	s.mu.Unlock()
-	r, res := s.start(l.Info.Path, first.ID, l.Commands[first.ID], l.Env[first.ID], first.Command, steps[0].values, 1, len(steps))
+	r, res := s.start(l.Info.Path, first.ID, l.Commands[first.ID], l.Env[first.ID], first.OkCodes, first.Command, steps[0].values, 1, len(steps))
 	if res.Err != "" {
 		s.mu.Lock()
 		delete(s.seqs, key)
@@ -178,7 +178,7 @@ func (s *Service) follow(project, key string, q *sequence, r *run, steps []step)
 			break
 		}
 		var res RunResult
-		r, res = s.start(project, next.id, args, l.Env[next.id], task.Command, next.values, i+2, len(steps))
+		r, res = s.start(project, next.id, args, l.Env[next.id], task.OkCodes, task.Command, next.values, i+2, len(steps))
 		if res.Err != "" {
 			end.Stopped, end.Task, end.Detail = res.Err, next.id, res.Detail
 			break

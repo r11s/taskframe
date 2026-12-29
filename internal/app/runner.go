@@ -49,6 +49,7 @@ type run struct {
 	finished  chan struct{} // the program and its output are over
 	ended     chan struct{} // the "task:done" event has been sent; code is valid from here on
 	code      int
+	okCodes   []int // exit codes (besides 0) that count as success
 }
 
 // RunResult is the answer to Run and RunMany. Err is "" (it started), or "noProject", "noTask", "problem", "blocked"
@@ -68,7 +69,7 @@ func (s *Service) Run(project, id string, values map[string]string) RunResult {
 }
 
 // start runs the command in the folder of the project.
-func (s *Service) start(project, id string, args, env []string, shown string, values map[string]string, index, total int) (*run, RunResult) {
+func (s *Service) start(project, id string, args, env []string, okCodes []int, shown string, values map[string]string, index, total int) (*run, RunResult) {
 	key := store.SameKey(project)
 	s.mu.Lock()
 	if s.runs[key] != nil {
@@ -96,7 +97,7 @@ func (s *Service) start(project, id string, args, env []string, shown string, va
 	}
 	writer.Close() // only the program writes now
 	s.nextRun++
-	r := &run{id: s.nextRun, project: project, task: id, cmd: cmd, finished: make(chan struct{}), ended: make(chan struct{})}
+	r := &run{id: s.nextRun, project: project, task: id, okCodes: okCodes, cmd: cmd, finished: make(chan struct{}), ended: make(chan struct{})}
 	s.runs[key] = r
 	s.mu.Unlock()
 	s.emit("task:started", startedEvent{Project: project, Run: r.id, Task: id, Index: index, Total: total}) // before any output
@@ -189,6 +190,14 @@ func (s *Service) pump(r *run, source *os.File, key string) {
 		code = -1
 		if ee, ok := waitErr.(*exec.ExitError); ok {
 			code = ee.ExitCode()
+		}
+		// a code that the task lists is an answer, not a failure: it is reported as 0 so that the window, a flow and
+		// everything after it treat it as success
+		for _, ok := range r.okCodes {
+			if code == ok {
+				code = 0
+				break
+			}
 		}
 	}
 	s.mu.Lock()

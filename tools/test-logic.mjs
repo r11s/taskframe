@@ -320,10 +320,11 @@ eq(model.projectOfSearch(""), "", "no project");
   const { form: f, error } = form.fromText(text);
   ok(!error, "form: the file is understood");
   eq([f.title, f.group, f.order, f.kind, f.mode, f.words, f.exists, f.missing], ["Commit", "Git/Commit", "2", "command", "all", ["git", "commit", "-m", "{message}"], [".git"], []], "form: the parts");
-  eq(form.extraKeys(f), ["fields", "env", "future"], "form: what it does not know is kept");
+  eq(form.extraKeys(f), ["future"], "form: what it does not know is kept");
+  eq([f.fields.length, f.fields[0].name, f.fields[0].required, f.fields[0].type, f.env], [1, "message", true, "text", [{ name: "A", value: "1" }]], "form: fields and env are shown");
   const back = form.toObject(f);
   eq(Object.keys(back), ["title", "description", "group", "order", "command", "fields", "env", "when", "future"], "form: the keys come in the order of the files");
-  ok(form.sameData(back, { ...JSON.parse(text), when: { exists: [".git"] } }), "form: nothing is lost on the way back");
+  ok(form.sameData(back, { ...JSON.parse(text), fields: [{ name: "message", required: true }], when: { exists: [".git"] } }), "form: nothing is lost on the way back");
   eq(form.toObject({ ...f, auto: true }).auto, true, "form: auto");
   eq(Object.keys(form.toObject({ ...f, auto: true })).slice(3, 6), ["order", "auto", "command"], "form: auto stands before the command");
 
@@ -351,6 +352,36 @@ eq(model.projectOfSearch(""), "", "no project");
   eq(form.toObject({ ...blank, order: "0" }).order, undefined, "form: order 0 is left out");
   eq(form.toObject({ ...form.fromText('{"title":"T","order":0}').form }).order, 0, "form: an order that was there stays");
   eq(form.toObject({ ...blank, order: "x" }).order, undefined, "form: no number, no order");
+
+  // fields, env, okCodes
+  const full = `{"title":"B","command":["git","switch","{branch}"],
+    "fields":[{"name":"branch","label":"Branch","type":"choice","optionsFrom":["git","branch"],"default":"main","future":true},
+              {"name":"kind","type":"choice","options":["a","b"],"default":"b"},
+              {"name":"m","label":"Message","default":"{date}","placeholder":"p","required":true,"pattern":"[a-z]+"}],
+    "env":{"GIT_TERMINAL_PROMPT":"0","B":""},"okCodes":[1,2]}`;
+  const ff = form.fromText(full).form;
+  eq(ff.fields.map(x => [x.name, x.type, x.source]), [["branch", "choice", "command"], ["kind", "choice", "list"], ["m", "text", "list"]], "form: kinds of fields");
+  eq(form.toObject(ff).fields[2].type, undefined, "form: a text field without a type gets none");
+  eq([ff.fields[0].optionsFrom, ff.fields[1].options, ff.fields[0].extra], [["git", "branch"], ["a", "b"], [["future", true]]], "form: options, optionsFrom, unknown key of a field");
+  eq([ff.okCodes, ff.env.length], ["1, 2", 2], "form: okCodes as text, env rows");
+  ok(form.sameData(form.toObject(ff), JSON.parse(full)), "form: fields, env and okCodes go back unchanged");
+  eq(Object.keys(form.toObject(ff)), ["title", "command", "fields", "env", "okCodes"], "form: keys in order");
+  eq(Object.keys(form.toObject({ ...ff, fields: [{ ...ff.fields[2], hadType: true }] }).fields[0]), ["name", "label", "type", "default", "placeholder", "required", "pattern"], "form: keys of a field in order");
+  // what does not apply to a kind is left out, but stays in the form
+  const sw = { ...ff, fields: ff.fields.map((x, i) => (i === 2 ? { ...x, type: "choice", options: ["x", ""] } : x)) };
+  eq(form.toObject(sw).fields[2], { name: "m", label: "Message", type: "choice", default: "{date}", options: ["x"] }, "form: a text field made a choice");
+  const nf = { ...form.emptyField(), name: "n" };
+  eq(form.toObject({ ...blank, fields: [nf] }).fields, [{ name: "n", type: "text" }], "form: a new field");
+  eq(form.toObject({ ...blank, fields: [{ ...nf, type: "choice", source: "command", optionsFrom: ["x", ""] }] }).fields, [{ name: "n", type: "choice", optionsFrom: ["x"] }], "form: a list from a command");
+  eq(form.toObject({ ...blank, env: [{ name: " A ", value: "1" }, { name: "", value: "z" }] }).env, { A: "1" }, "form: env rows without a name are left out");
+  eq(form.toObject({ ...blank, okCodes: "1 ; 2,x" }).okCodes, [1, 2, "x"], "form: okCodes, a bad word stays so that the check can say it");
+  eq(form.okCodesToValue(""), [], "form: no okCodes");
+  const flowX = form.fromText('{"title":"F","steps":["a"],"fields":[{"name":"q"}],"env":{"A":"1"},"okCodes":[1]}').form;
+  eq([flowX.fields, flowX.env, flowX.okCodes, form.extraKeys(flowX)], [[], [], "", ["fields", "env", "okCodes"]], "form: a flow keeps fields, env and okCodes as they are");
+  eq(Object.keys(form.toObject(flowX)), ["title", "steps", "fields", "env", "okCodes"], "form: and writes them back");
+  for (const bad of ['{"fields":{}}', '{"fields":[1]}', '{"fields":[{"name":5}]}', '{"fields":[{"required":"yes"}]}', '{"fields":[{"options":"a"}]}', '{"fields":[{"type":"area"}]}', '{"env":[]}', '{"env":{"A":1}}', '{"okCodes":"1"}', '{"okCodes":[1.5]}']) {
+    ok(form.fromText(bad).error, `form: ${bad} is refused with a text`);
+  }
 
   // what the form can not show
   for (const bad of ['[1]', '{"title":5}', '{"order":1.5}', '{"auto":"yes"}', '{"command":"echo"}', '{"command":{"amiga":["x"]}}', '{"command":{"windows":"x"}}', '{"steps":"a"}', '{"when":[]}', '{"when":{"never":["x"]}}', "{"]) {
