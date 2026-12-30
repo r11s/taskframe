@@ -124,14 +124,24 @@ export function agoParts(ms) {
   return ["agoDay", Math.floor(hours / 24)];
 }
 
+// SECRET_STARS stands for the value of a secret field wherever the window shows that there is one: always ten
+// stars, so that not even the length is told.
+export const SECRET_STARS = "**********";
+
+// secretEnv is the environment variable that a secret field reaches the program in (the same as tasks.SecretEnv in Go).
+export const secretEnv = name => "TASKFRAME_SECRET_" + String(name).toUpperCase();
+
 // showCommand is the command of a task as it stood when it ran: the names of its fields replaced by what was typed,
-// a value with blanks in quotes. (For the person to read; Go runs the words as they are.)
-export function showCommand(command, values = {}) {
-  return command.replace(/\{([A-Za-z][A-Za-z0-9_]*)\}/g, (whole, name) => {
+// a value with blanks in quotes. (For the person to read; Go runs the words as they are.) A secret field is not in the
+// command; the line says only which variable carries it: [TASKFRAME_SECRET_PASS=**********].
+export function showCommand(command, values = {}, fields = []) {
+  const shown = command.replace(/\{([A-Za-z][A-Za-z0-9_]*)\}/g, (whole, name) => {
     if (!Object.hasOwn(values, name)) return whole;
     const value = String(values[name]);
     return value === "" || /[\s"]/.test(value) ? `"${value.replaceAll('"', '\\"')}"` : value;
   });
+  const secrets = fields.filter(f => f.secret).map(f => `${secretEnv(f.name)}=${SECRET_STARS}`);
+  return secrets.length ? `${shown}  [${secrets.join(" ")}]` : shown;
 }
 
 // The mark of a state in the list: "" (never run), "running", "ok", "fail", "stop".

@@ -2,6 +2,7 @@ package app
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -21,6 +22,7 @@ type sink struct {
 	done   chan doneEvent
 	seq    chan seqDoneEvent
 	order  []string // "start:<task>" and "done:<task>", in the order they came
+	other  []string // everything that was sent but the output, written out
 }
 
 func newSink() *sink {
@@ -36,6 +38,9 @@ func (e *sink) events() string {
 func (e *sink) emit(name string, data any) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
+	if _, isOutput := data.(outputEvent); !isOutput {
+		e.other = append(e.other, name+" "+fmt.Sprintf("%+v", data))
+	}
 	switch ev := data.(type) {
 	case outputEvent:
 		if e.output[ev.Project] == nil {

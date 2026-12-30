@@ -10,10 +10,10 @@ export const SYSTEMS = ["windows", "linux", "darwin", "default"];
 const KEYS = ["title", "description", "group", "order", "auto", "command", "steps", "fields", "env", "okCodes", "when"];
 
 // The keys of a field in the order the files have them, and the ones the form can show (the rest stays in extra).
-const FIELD_KEYS = ["name", "label", "type", "default", "placeholder", "required", "options", "optionsFrom", "pattern"];
+const FIELD_KEYS = ["name", "label", "type", "default", "placeholder", "required", "secret", "options", "optionsFrom", "pattern"];
 
 export const emptyField = () => ({
-  name: "", label: "", type: "text", default: "", placeholder: "", required: false, pattern: "",
+  name: "", label: "", type: "text", default: "", placeholder: "", required: false, secret: false, pattern: "",
   hadType: true, // a text field that had no "type" in the file gets none when it is written back
   source: "list", // for a choice: "list" (options) or "command" (optionsFrom)
   options: [""], optionsFrom: [""],
@@ -130,9 +130,9 @@ function fieldsFromValue(value) {
       if (FIELD_TEXTS.includes(key)) {
         if (typeof v !== "string") return { error: `${where}: "${key}" is not a text` };
         field[key] = v;
-      } else if (key === "required") {
-        if (typeof v !== "boolean") return { error: `${where}: "required" is not true or false` };
-        field.required = v;
+      } else if (key === "required" || key === "secret") {
+        if (typeof v !== "boolean") return { error: `${where}: "${key}" is not true or false` };
+        field[key] = v;
       } else if (key === "options" || key === "optionsFrom") {
         if (!isStrings(v)) return { error: `${where}: "${key}" is not a list of texts` };
         field[key] = v.length ? [...v] : [""];
@@ -155,10 +155,11 @@ function fieldToObject(f) {
   put("name", f.name);
   put("label", f.label);
   if (f.type !== "text" || f.hadType) out.type = f.type;
-  put("default", f.default);
+  if (!f.secret || f.type !== "text") put("default", f.default); // a secret has no default: it would be written into the file
   if (f.type === "text") {
     put("placeholder", f.placeholder);
     if (f.required) out.required = true;
+    if (f.secret) out.secret = true;
     if (f.pattern !== "") out.pattern = f.pattern;
   } else if (f.source === "command") {
     out.optionsFrom = clean(f.optionsFrom);

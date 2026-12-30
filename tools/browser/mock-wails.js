@@ -32,7 +32,8 @@ s.handlers = {
   Trust: () => { s.trusted = true; return { err: "" }; },
   CreateExample: () => ({ err: "" }),
 };
-export const Call = { ByName: async (name, ...args) => { s.calls.push([name.replace("main.TaskService.", ""), ...args]); const h = s.handlers[name.replace("main.TaskService.", "")]; return h ? h(...args) : null; } };
+// Wails sends JSON: the record of a call is a copy, so that later changes of the arguments do not reach it.
+export const Call = { ByName: async (name, ...args) => { s.calls.push(JSON.parse(JSON.stringify([name.replace("main.TaskService.", ""), ...args]))); const h = s.handlers[name.replace("main.TaskService.", "")]; return h ? h(...args) : null; } };
 export const Events = { On(name, fn) { (s.listeners[name] ||= []).push(fn); } };
 // What Go adds to the events: how the run ended (status: kind, code, ms, at). The tests send the plain events.
 function statusFor(name, d) {

@@ -90,10 +90,11 @@ func (s *Service) start(project string, l launch) (*run, RunResult) {
 		return nil, RunResult{Err: "busy", Task: id}
 	}
 	taskDir := filepath.Join(project, tasks.Folder, id)
-	words := tasks.Expand(l.exec.Args, project, taskDir, l.values)
+	plain, secret := splitSecrets(l.task.Fields, l.values)
+	words := tasks.Expand(l.exec.Args, project, taskDir, plain)
 	cmd := exec.Command(words[0], words[1:]...)
 	cmd.Dir = project
-	cmd.Env = append(append(os.Environ(), l.exec.Env...), commandEnv(project, id)...)
+	cmd.Env = append(append(append(os.Environ(), l.exec.Env...), commandEnv(project, id)...), secret...)
 	proc.Prepare(cmd)
 	reader, writer, err := os.Pipe()
 	if err != nil {
@@ -289,4 +290,20 @@ func (s *Service) noteRun(project, task string, run store.Run) {
 	if s.mem != nil {
 		_ = s.mem.NoteRun(project, task, run)
 	}
+}
+
+// splitSecrets divides the values of the fields: the plain ones go into the words of the command, the secret ones only
+// into the environment of the program (NAME=value), never into the command line.
+func splitSecrets(fields []tasks.Field, values map[string]string) (plain map[string]string, secret []string) {
+	plain = make(map[string]string, len(values))
+	for name, value := range values {
+		plain[name] = value
+	}
+	for _, f := range fields {
+		if f.Secret {
+			secret = append(secret, tasks.SecretEnv(f.Name)+"="+values[f.Name])
+			delete(plain, f.Name)
+		}
+	}
+	return plain, secret
 }

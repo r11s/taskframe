@@ -152,8 +152,8 @@ export function renderFields(container, task, fields, values, onChange) {
       }
     } else {
       input = el("input", {
-        id: fieldId(task, field.name), type: "text", value: values[field.name] ?? "", placeholder: field.placeholder,
-        autocomplete: "off", maxLength: 2000,
+        id: fieldId(task, field.name), type: field.secret ? "password" : "text", value: values[field.name] ?? "", placeholder: field.placeholder,
+        autocomplete: field.secret ? "new-password" : "off", maxLength: 2000, spellcheck: false,
       });
     }
     if (field.required) input.setAttribute("aria-required", "true");

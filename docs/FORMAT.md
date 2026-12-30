@@ -165,6 +165,7 @@ the words of the command as `{name}`.
 | `options` | For a `choice`: the list of words to choose from. Not empty, no doubles. |
 | `optionsFrom` | For a `choice`: instead of `options`, a command (a list of words, like `command`) that writes the choices, one on each line. See below. |
 | `pattern` | For a text input: a regular expression (Go syntax) that must match the **whole** value. |
+| `secret` | `true`: the input is a password (see "Secrets" below). Only for a text; it has no `default`. |
 
 - A value is **one word** of the command, whatever it contains: there is no shell, so quotes, `&`, `;` or `$(...)`
   do nothing, and a value that holds `{project}` stays as typed. Leading and trailing blanks of a text are removed;
@@ -176,6 +177,29 @@ the words of the command as `{name}`.
   Enter in a text input starts the task.
 - `{name}` is shown as it is in the line "Command" of the task, not with the value.
 - Fields that are not valid make the task unusable (shown as a problem), the other tasks stay.
+
+#### Secrets
+
+A field with `"secret": true` is for a password or a token:
+
+```json
+{ "title": "Deploy", "command": ["./deploy.sh", "{user}"],
+  "fields": [{ "name": "user" }, { "name": "pass", "label": "Password", "required": true, "secret": true }] }
+```
+
+- The window shows dots while the person types. The value is **never kept**: not in the inputs that the window
+  remembers, not in `~/.taskframe`, not in the browser storage, not in a file. After every start the input is empty
+  again, whatever came of the run.
+- The program gets it **only through the environment**, as `TASKFRAME_SECRET_<NAME>` (the name in capitals, here
+  `TASKFRAME_SECRET_PASS`), never in the command line, where other programs could read it. So a secret must not be
+  used as `{name}` in `command`: such a task is shown as a problem. Two secrets must not make the same variable.
+- The line above the output shows where it went and always **ten stars**, whatever the length:
+  `$ ./deploy.sh rainer  [TASKFRAME_SECRET_PASS=**********]`.
+- A secret has no `default` (it would be written into the file you check in). Blanks at its start and end stay.
+- A task with a secret never starts by itself (`auto` is ignored), and a flow asks for the secrets of its steps once,
+  before it starts.
+- What TaskFrame does **not** do: look for the value in the output of the program. If your program prints the password,
+  it is in the output. And a program that runs as the same user can read the environment of a running program.
 
 #### Variables in a default
 
@@ -342,7 +366,8 @@ is kept in `~/.taskframe/trusted.json` as a fingerprint of the folder `.tasks`.
 The permission covers the files in `.tasks`. A script there that calls another file in the project (for example
 `scripts/build-windows.ps1`) is not checked beyond that.
 
-TaskFrame never keeps passwords or other secrets. A task that needs one has to ask for it itself.
+TaskFrame never keeps passwords or other secrets. A task that needs one uses a field with `"secret": true`
+(see "Secrets"): the value goes to the program through the environment and is forgotten after the start.
 
 ## Not yet
 

@@ -91,10 +91,14 @@ func parseTask(id string, data []byte, goos, abs string) (task Task, args []stri
 		}
 	}
 	if problem == "" && len(task.Steps) == 0 {
-		if fields, detail := checkFields(tf.Fields); detail != "" {
+		fields, detail := checkFields(tf.Fields)
+		if detail != "" {
+			problem, task.Detail = "badFields", detail
+		} else if detail = secretInCommand(fields, args); detail != "" {
 			problem, task.Detail = "badFields", detail
 		} else {
 			task.Fields = fields
+			task.Auto = task.Auto && !HasSecret(fields) // a task that needs a password never starts by itself
 		}
 	}
 	if problem == "" && len(task.Steps) == 0 {

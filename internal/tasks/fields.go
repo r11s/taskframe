@@ -18,6 +18,9 @@ const (
 
 var fieldName = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]*$`)
 
+// SecretEnv is the name of the environment variable that a secret field reaches the program in.
+func SecretEnv(name string) string { return "TASKFRAME_SECRET_" + strings.ToUpper(name) }
+
 // Bad says what is wrong with the values of the fields: Err is "" (nothing is wrong), "fieldRequired", "badValue" or
 // "choicesFailed"; Detail is the name of the field (or why).
 type Bad struct {
@@ -26,7 +29,9 @@ type Bad struct {
 }
 
 // Field is one input of a task. Type is "text" (one line) or "choice" (one of Options). For a text field,
-// Pattern (if there is one) must match the whole value.
+// Pattern (if there is one) must match the whole value. A Secret field (a password, a token) is a text field whose
+// value is never kept anywhere and never put into the command: the program reads it from the environment variable
+// SecretEnv(Name).
 type Field struct {
 	Name        string   `json:"name"`
 	Label       string   `json:"label"`
@@ -39,6 +44,7 @@ type Field struct {
 	// is not fixed, like the branches. It is run when the window shows the field and when the task starts.
 	OptionsFrom []string `json:"optionsFrom"`
 	Pattern     string   `json:"pattern"`
+	Secret      bool     `json:"secret"`
 	re          *regexp.Regexp
 }
 
@@ -57,6 +63,7 @@ func checkFields(in []Field) ([]Field, string) {
 		return nil, fmt.Sprintf("more than %d fields", maxFields)
 	}
 	seen := map[string]bool{}
+	secretNames := map[string]bool{}
 	out := make([]Field, 0, len(in))
 	for i, f := range in {
 		if !fieldName.MatchString(f.Name) {
@@ -109,6 +116,18 @@ func checkFields(in []Field) ([]Field, string) {
 		default:
 			return nil, fmt.Sprintf("field %q: unknown type %q (text or choice)", f.Name, f.Type)
 		}
+		if f.Secret {
+			if f.Type != "text" {
+				return nil, fmt.Sprintf("field %q: a secret is a text field", f.Name)
+			}
+			if f.Default != "" {
+				return nil, fmt.Sprintf("field %q: a secret has no default (it would be written into task.json)", f.Name)
+			}
+			if secretNames[SecretEnv(f.Name)] {
+				return nil, fmt.Sprintf("field %q: another secret has the same variable %s", f.Name, SecretEnv(f.Name))
+			}
+			secretNames[SecretEnv(f.Name)] = true
+		}
 		if f.Type == "text" && f.Default != "" && !strings.Contains(f.Default, "{") { // {date} and so on come later
 			if _, bad := CheckValues([]Field{f}, map[string]string{}); bad.Err != "" {
 				return nil, fmt.Sprintf("field %q: the default does not fit", f.Name)
@@ -128,7 +147,7 @@ func CheckValues(fields []Field, given map[string]string) (map[string]string, Ba
 		if !sent {
 			v = f.Default
 		}
-		if f.Type == "text" {
+		if f.Type == "text" && !f.Secret { // blanks may belong to a password
 			v = strings.TrimSpace(v)
 		}
 		if len(v) > maxValue || strings.IndexFunc(v, unicode.IsControl) >= 0 {
@@ -154,6 +173,16 @@ func CheckValues(fields []Field, given map[string]string) (map[string]string, Ba
 func contains(list []string, s string) bool {
 	for _, x := range list {
 		if x == s {
+			return true
+		}
+	}
+	return false
+}
+
+// HasSecret says whether one of the fields is secret.
+func HasSecret(fields []Field) bool {
+	for _, f := range fields {
+		if f.Secret {
 			return true
 		}
 	}

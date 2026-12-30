@@ -119,6 +119,7 @@ eq(color.textOn("#2f6fb3"), "#ffffff", "white text on blue");
 eq(color.textOn("#ffd54f"), "#111111", "dark text on yellow");
 eq(color.textOn("nonsense"), "#111111", "a wrong color gives dark text");
 // The palette of Go: text on every color has a contrast of at least 4.5.
+ok(project.includes('"TASKFRAME_SECRET_"') && project.includes('json:"secret"'), "Go: the secret variable and the field");
 const palette = [...project.matchAll(/"(#[0-9a-f]{6})"/g)].map(m => m[1]);
 ok(palette.length === 10, "found the palette");
 for (const c of palette) ok(color.contrast(color.textOn(c), c) >= 4.5, `contrast of text on ${c}`);
@@ -255,6 +256,10 @@ eq(model.agoParts(5 * 60000 + 1), ["agoMin", 5], "minutes");
 eq(model.agoParts(3 * 3600000), ["agoHour", 3], "hours");
 eq(model.agoParts(49 * 3600000), ["agoDay", 2], "days");
 eq(model.showCommand("git commit -m {message} -- {path} {project}", { message: "fix the list", path: "." }), 'git commit -m "fix the list" -- . {project}', "the command as it ran");
+eq(model.secretEnv("pass"), "TASKFRAME_SECRET_PASS", "the variable of a secret field");
+eq(model.SECRET_STARS, "**********", "ten stars");
+eq(model.showCommand("deploy.sh {user}", { user: "rainer", pass: "Hunter2" }, [{ name: "user" }, { name: "pass", secret: true }]), "deploy.sh rainer  [TASKFRAME_SECRET_PASS=**********]", "a secret shows as ten stars and never as its value");
+eq(model.showCommand("a {x}", { x: "1" }, [{ name: "x" }]), "a 1", "no secret, no note");
 eq(model.showCommand("echo {x}", { x: "" }), 'echo ""', "an empty value");
 eq(model.showCommand("echo {x}", { x: 'a"b' }), 'echo "a\\"b"', "a quote in a value");
 eq([model.markOf(null, false), model.markOf({ kind: "done" }, false), model.markOf({ kind: "failed" }, false), model.markOf({ kind: "cancelled" }, false), model.markOf({ kind: "done" }, true)], ["", "ok", "fail", "stop", "running"], "marks");
@@ -400,6 +405,15 @@ eq(model.projectOfSearch(""), "", "no project");
   const back = form.toObject(f);
   eq(Object.keys(back), ["title", "description", "group", "order", "command", "fields", "env", "when", "future"], "form: the keys come in the order of the files");
   ok(form.sameData(back, { ...JSON.parse(text), fields: [{ name: "message", required: true }], when: { exists: [".git"] } }), "form: nothing is lost on the way back");
+  // a secret field: the flag goes through the form, and a secret has no default in the file
+  {
+    const secretText = '{"title":"D","command":["d.sh"],"fields":[{"name":"pass","label":"Password","default":"x","required":true,"secret":true}]}';
+    const parsed = form.fromText(secretText).form;
+    eq(parsed.fields[0].secret, true, "form: secret is read");
+    eq(form.toObject(parsed).fields[0], { name: "pass", label: "Password", required: true, secret: true }, "form: a secret is written without a default");
+    eq(form.fromText('{"title":"D","command":["d.sh"],"fields":[{"name":"p","secret":"yes"}]}').error !== undefined, true, "form: secret must be true or false");
+    eq(form.toObject(form.fromText('{"title":"D","command":["d.sh"],"fields":[{"name":"p","default":"a"}]}').form).fields[0], { name: "p", default: "a" }, "form: a plain field keeps its default");
+  }
   eq(form.toObject({ ...f, auto: true }).auto, true, "form: auto");
   eq(Object.keys(form.toObject({ ...f, auto: true })).slice(3, 6), ["order", "auto", "command"], "form: auto stands before the command");
 

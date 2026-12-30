@@ -3,6 +3,7 @@
 // added, a kind chosen) calls env.rebuild(selector to focus afterwards).
 
 import { t } from "./i18n.js";
+import { secretEnv } from "./model.js";
 import { move, SYSTEMS, withoutIndex, extraKeys, emptyField } from "./taskform.js";
 import { el } from "./view.js";
 
@@ -76,12 +77,16 @@ function fieldEditor(env, form, i) {
   if (f.type === "text") {
     const required = el("input", { type: "checkbox", checked: f.required });
     required.addEventListener("change", () => { f.required = required.checked; env.changed(); });
+    const secret = el("input", { type: "checkbox", checked: f.secret });
+    secret.addEventListener("change", () => { f.secret = secret.checked; if (f.secret) f.default = ""; env.rebuild(""); });
+    if (!f.secret) box.append(text("default", t("editFieldDefault")));
     box.append(
-      text("default", t("editFieldDefault")),
       text("placeholder", t("editFieldPlaceholder")),
       text("pattern", t("editFieldPattern")),
       el("p", { className: "ed-hint" }, t("editFieldPatternHint")),
-      el("div", { className: "ed-row" }, el("span", { className: "ed-label" }, ""), el("label", {}, required, " " + t("editFieldRequired"))));
+      el("div", { className: "ed-row" }, el("span", { className: "ed-label" }, ""), el("label", {}, required, " " + t("editFieldRequired"))),
+      el("div", { className: "ed-row" }, el("span", { className: "ed-label" }, ""), el("label", {}, secret, " " + t("editFieldSecret"))),
+      el("p", { className: "ed-hint" }, t("editFieldSecretHint", secretEnv(f.name || "NAME"))));
   } else {
     const sources = el("div", { className: "ed-choices", role: "radiogroup" });
     for (const [value, label] of [["list", t("editFieldFixed")], ["command", t("editFieldFrom")]]) {

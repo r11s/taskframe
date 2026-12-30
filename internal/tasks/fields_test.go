@@ -126,3 +126,70 @@ func TestLoadProjectFields(t *testing.T) {
 		t.Errorf("a task without fields has an empty list for the window: %s", raw)
 	}
 }
+
+func TestSecretFields(t *testing.T) {
+	good, detail := checkFields([]Field{{Name: "pass", Secret: true, Required: true}, {Name: "token", Secret: true}})
+	if detail != "" || !good[0].Secret || !good[1].Secret || !HasSecret(good) {
+		t.Fatalf("two secrets: %q %+v", detail, good)
+	}
+	if HasSecret([]Field{{Name: "a"}}) {
+		t.Error("a field that is not secret")
+	}
+	if got := SecretEnv("pass"); got != "TASKFRAME_SECRET_PASS" {
+		t.Errorf("the variable: %s", got)
+	}
+	// what a secret must not be
+	bad := map[string][]Field{
+		"a choice":          {{Name: "p", Type: "choice", Options: []string{"a"}, Secret: true}},
+		"with a default":    {{Name: "p", Secret: true, Default: "hunter2"}},
+		"the same variable": {{Name: "pass", Secret: true}, {Name: "PASS", Secret: true}},
+	}
+	for what, fields := range bad {
+		if _, detail := checkFields(fields); detail == "" {
+			t.Errorf("%s: should be refused", what)
+		}
+	}
+	// the same names without secret are fine: the rule is about the variable
+	if _, detail := checkFields([]Field{{Name: "pass"}, {Name: "PASS"}}); detail != "" {
+		t.Errorf("plain fields: %s", detail)
+	}
+	// a secret keeps its blanks, a plain text does not
+	values, badValue := CheckValues([]Field{{Name: "p", Type: "text", Secret: true}, {Name: "q", Type: "text"}}, map[string]string{"p": "  a b  ", "q": "  a b  "})
+	if badValue.Err != "" || values["p"] != "  a b  " || values["q"] != "a b" {
+		t.Errorf("blanks: %+v %+v", values, badValue)
+	}
+	// a secret is required when it says so, and a control character is refused without telling the value
+	if _, badValue := CheckValues([]Field{{Name: "p", Type: "text", Secret: true, Required: true, Label: "Password"}}, map[string]string{"p": ""}); badValue.Err != "fieldRequired" || badValue.Detail != "Password" {
+		t.Errorf("required: %+v", badValue)
+	}
+	if _, badValue := CheckValues([]Field{{Name: "p", Type: "text", Secret: true}}, map[string]string{"p": "abc\ndef"}); badValue.Err != "badValue" || strings.Contains(badValue.Detail, "abc") {
+		t.Errorf("control character: %+v", badValue)
+	}
+}
+
+func TestSecretInTheCommand(t *testing.T) {
+	project := projectWith(t, map[string]string{
+		"ok":    `{"command":["deploy.sh","{user}"],"fields":[{"name":"user"},{"name":"pass","secret":true}],"auto":true}`,
+		"leaks": `{"command":["deploy.sh","--password={pass}"],"fields":[{"name":"pass","secret":true}]}`,
+		"plain": `{"command":["deploy.sh","--password={pass}"],"fields":[{"name":"pass"}]}`,
+	})
+	byID := map[string]Task{}
+	for _, task := range Load(project, "linux").Info.Tasks {
+		byID[task.ID] = task
+	}
+	if task := byID["ok"]; task.Problem != "" || !task.Fields[1].Secret {
+		t.Errorf("a secret that is not in the command: %+v", task)
+	} else if task.Auto {
+		t.Error("a task with a secret never starts by itself")
+	}
+	if task := byID["leaks"]; task.Problem != "badFields" || !strings.Contains(task.Detail, "TASKFRAME_SECRET_PASS") {
+		t.Errorf("a secret in the command line: %+v", task)
+	}
+	if task := byID["plain"]; task.Problem != "" {
+		t.Errorf("a plain field may be in the command: %+v", task)
+	}
+	// the editor checks with the same rule
+	if c := CheckTask(project, "x", []byte(`{"command":["a","{p}"],"fields":[{"name":"p","secret":true}]}`), "linux"); c.Problem != "badFields" {
+		t.Errorf("CheckTask: %+v", c)
+	}
+}

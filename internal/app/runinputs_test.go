@@ -2,6 +2,7 @@ package app
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -110,4 +111,54 @@ func TestRunFlow(t *testing.T) {
 		t.Fatal(r)
 	}
 	waitSeq(t, ev)
+}
+
+func TestSecretFieldIsOnlyInTheEnvironment(t *testing.T) {
+	s, ev, project := testService(t, "secret")
+	raw, _ := json.Marshal(map[string]any{
+		"title":   "Deploy",
+		"command": []string{os.Args[0], "{user}"},
+		"fields": []map[string]any{
+			{"name": "user", "required": true},
+			{"name": "pass", "required": true, "secret": true},
+		},
+	})
+	write(t, filepath.Join(project, ".tasks", "d", "task.json"), string(raw))
+	s.Trust(project)
+	const password = "  Geh€im 123!  " // blanks belong to it, and so does the euro sign
+	r := s.Run(project, "d", map[string]string{"user": "rainer", "pass": password})
+	if r.Err != "" {
+		t.Fatalf("run: %+v", r)
+	}
+	waitDone(t, ev)
+	out := ev.text(project)
+	if !strings.Contains(out, "TASKFRAME_SECRET_PASS="+password+" ") {
+		t.Errorf("the program reads the secret from the environment, as it was typed:\n%s", out)
+	}
+	if !strings.Contains(out, "args=[rainer]") {
+		t.Errorf("the plain value is a word of the command, the secret is not:\n%s", out)
+	}
+	// the secret is in no result and no event but the output of the program itself
+	if strings.Contains(r.Command, "Geh") || strings.Contains(fmt.Sprintf("%+v", r), "Geh") {
+		t.Errorf("the result of the start: %+v", r)
+	}
+	ev.mu.Lock()
+	others := strings.Join(ev.other, "\n")
+	ev.mu.Unlock()
+	if strings.Contains(others, "Geh") {
+		t.Errorf("an event carries the secret:\n%s", others)
+	}
+	// and nothing in the folder where the program remembers things
+	filepath.Walk(s.mem.Dir(), func(path string, info os.FileInfo, err error) error {
+		if err == nil && !info.IsDir() {
+			if data, _ := os.ReadFile(path); strings.Contains(string(data), "Geh") {
+				t.Errorf("%s keeps the secret:\n%s", path, data)
+			}
+		}
+		return nil
+	})
+	// a secret that is required must be given; a wrong plain value is still wrong
+	if r := s.Run(project, "d", map[string]string{"user": "rainer", "pass": ""}); r.Err != "fieldRequired" || r.Detail != "pass" {
+		t.Errorf("an empty secret: %+v", r)
+	}
 }

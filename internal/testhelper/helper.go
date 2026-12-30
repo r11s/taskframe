@@ -31,6 +31,9 @@ func init() {
 	case "env":
 		fmt.Println("TF_TEST_VAR=" + os.Getenv("TF_TEST_VAR"))
 		os.Exit(0)
+	case "secret": // what a program learns of a secret field: the environment variable, and its own arguments
+		fmt.Printf("TASKFRAME_SECRET_PASS=%s args=%v\n", os.Getenv("TASKFRAME_SECRET_PASS"), os.Args[1:])
+		os.Exit(0)
 	case "oem":
 		os.Stdout.Write([]byte{'g', 0x84, 'n', 'g', 0x81, 0xe1, '\n'}) // "gäng" + ü + ß in code page 850
 		os.Exit(0)

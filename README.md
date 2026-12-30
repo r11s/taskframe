@@ -13,10 +13,11 @@ Runs the tasks of a project in a window of its own: build, test, commit, publish
   often, listed by name; they stay when you come back to the project after months. The rest is in "All", by group. Nothing to set up.
 - **Groups have colors**, so that "Check", "Build" and "Publish" can be told apart at a glance.
 - **Output in the window**, with a status line (running, finished in 12 s, failed with code 2) and a button to cancel.
+- **Passwords are never kept.** A field with `"secret": true` is a password input; the program reads the value from an environment variable, the window forgets it at the start.
 - **Asks before it runs.** The first run of the tasks of a project, and every run after `.tasks` changed, needs your "yes".
-- Windows, Ubuntu and macOS. Made with [Wails](https://wails.io) (Go and a web page); no other dependencies.
+- Windows and Ubuntu (the code is prepared for macOS, but not built or tested there yet). Made with [Wails](https://wails.io) (Go and a web page); no other dependencies.
 
-Status: version 0.1.0, the first step. Tasks can ask for input (text or a choice) before they start, and flows run several tasks one after the other with one click, stopping at the first error. A log, a protocol and groups with their own page come next.
+Status: version 0.1.0, the first release (see [CHANGELOG.md](CHANGELOG.md)). Tasks can ask for input (text, a choice or a secret) before they start, flows run several tasks one after the other with one click, and toolchains add ready-made tasks for Git and Go. A log, a protocol and groups with their own page come next.
 
 ## Use
 
@@ -75,7 +76,7 @@ npm run test:browser
 | `frontend/js/app.js` | starts the window; the parts it wires: `ui.js` (element by id, message, question, texts of `index.html`), `state.js` (what the window knows), `data.js` and `run.js` (the talk with Go: variables, lists, runs, events), `render.js` and `lists.js` (drawing), `project.js`, `taskeditor.js`, `toolchains.js`, `keys.js` (what the person does) |
 | `frontend/js/backend.js` | the only file that knows Wails |
 | `.tasks/` | the tasks of TaskFrame itself |
-| `docs/` | `FORMAT.md` (the format of `.tasks`) and the pictures of this file |
+| `docs/` | `FORMAT.md` (the format of `.tasks`), `RELEASING.md` (how a version goes onto GitHub) and the pictures of this file |
 | `scripts/` | the build scripts for Windows and Linux |
 | `tools/` | the test of the page logic (`npm test`), the tests of the window in a browser (`tools/browser/`, `npm run test:browser`) and the tool that makes the icon resource |
 | `icon/` | the icon of the program |

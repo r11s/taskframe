@@ -109,3 +109,19 @@ func checkSteps(flow *Task, byID map[string]*Task) string {
 	}
 	return ""
 }
+
+// secretInCommand says what is wrong when a secret field is used as {name} in the command ("" if nothing): then the
+// value would be in the command line, where other programs can read it. The program reads the environment instead.
+func secretInCommand(fields []Field, args []string) string {
+	for _, f := range fields {
+		if !f.Secret {
+			continue
+		}
+		for _, a := range args {
+			if strings.Contains(a, "{"+f.Name+"}") {
+				return fmt.Sprintf("field %q is a secret: not in the command, the program reads %s", f.Name, SecretEnv(f.Name))
+			}
+		}
+	}
+	return ""
+}

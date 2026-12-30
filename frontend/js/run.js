@@ -82,6 +82,7 @@ export async function startTask(auto = false) { // auto: started by the window i
       result = { err: "cancelled" };
     }
   }
+  forgetSecrets(plan, values); // sent (or refused): the window keeps no secret any longer
   if (result.err) {
     // Nothing started: the output from before stays.
     clearInterval(state.ticker);
@@ -96,6 +97,22 @@ export async function startTask(auto = false) { // auto: started by the window i
     }
     renderAll();
   }
+}
+
+// forgetSecrets takes the secrets out of everything that the window keeps: the copy that was sent and the inputs, which
+// are empty again whatever came of the run. A secret is never kept, not even until the next start.
+function forgetSecrets(plan, sent) {
+  for (const step of plan) {
+    for (const f of step.fields ?? []) {
+      if (!f.secret) continue;
+      delete sent[step.id]?.[f.name];
+      const own = taskState(step.id).values;
+      if (own) own[f.name] = "";
+    }
+  }
+  state.fieldsKey = "";
+  state.flowKey = "";
+  renderAll();
 }
 
 function cancelTask() {
@@ -119,7 +136,7 @@ export function onStarted(event) {
   s.status = null;
   s.restored = false;
   s.started = Date.now();
-  s.shown = task ? showCommand(task.command, state.runValues[event.task]) : "";
+  s.shown = task ? showCommand(task.command, state.runValues[event.task], task.fields) : "";
   renderAll();
 }
 
