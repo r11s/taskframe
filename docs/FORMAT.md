@@ -208,7 +208,8 @@ The `default` of a text field can use these variables. The window fills them in 
   "optionsFrom": ["git", "for-each-ref", "--format=%(refname:short)", "refs/heads"] }
 ```
 
-The command runs in the project folder, without a shell, and ends after 5 seconds. Each line of its output is a choice
+The command runs in the project folder, without a shell, with the same `TASKFRAME_` variables as the task itself (see
+"How the command runs"), and ends after 5 seconds. Each line of its output is a choice
 (blank lines, repeated lines, lines over 200 bytes and lines with control characters are left out; at most 200).
 It is run when the task is selected and after a run, and again at the start, where the value must be one of the lines.
 

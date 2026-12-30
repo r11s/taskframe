@@ -19,3 +19,8 @@ func write(t *testing.T, path, text string) {
 }
 
 func storeKey(path string) string { return store.SameKey(path) }
+
+// Run starts one task, as a sequence of one (the window only knows RunMany).
+func (s *Service) Run(project, id string, values map[string]string) RunResult {
+	return s.RunMany(project, []string{id}, map[string]map[string]string{id: values})
+}

@@ -4,6 +4,7 @@
   "groups": [
     { "name": "Check", "color": "#2e8b6f" },
     { "name": "Build", "color": "#a35a17" },
+    { "name": "Setup", "collapsed": true },
     { "name": "Git", "color": "#8250a8" },
     { "name": "Git/Settings", "collapsed": true },
     { "name": "Git/Status", "collapsed": true },

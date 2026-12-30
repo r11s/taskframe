@@ -25,6 +25,9 @@ func init() {
 	case "choices": // three branches, a blank line, one twice, and a line with a control character
 		fmt.Print("main\n\n  dev  \nmain\nbad\x01line\nfeature/x\r\n")
 		os.Exit(0)
+	case "whoami": // what a program learns about where it runs
+		fmt.Printf("project=%s task=%s dir=%s\n", os.Getenv("TASKFRAME_PROJECT"), os.Getenv("TASKFRAME_TASK"), os.Getenv("TASKFRAME_TASK_DIR"))
+		os.Exit(0)
 	case "env":
 		fmt.Println("TF_TEST_VAR=" + os.Getenv("TF_TEST_VAR"))
 		os.Exit(0)

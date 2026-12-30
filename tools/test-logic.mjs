@@ -1,5 +1,6 @@
 // Tests of the logic in frontend/js that needs no window:  node tools/test-logic.mjs
-// The texts (i18n.js), colors (color.js), output (output.js) and the state of tasks (model.js).
+// The texts (i18n.js), colors (color.js), output (output.js), the state of tasks (model.js), the forms (taskform.js) and
+// the contract with Go (the calls and events of backend.js against the Go code).
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
@@ -186,11 +187,6 @@ eq(model.formatDuration(3720000), "1 h 2 min", "hours");
 eq(model.formatDuration(7200000), "2 h", "full hours");
 eq(model.formatDuration(-1), "", "no negative time");
 
-eq(model.endStatus({ code: 0, cancelled: false, ms: 5 }, 99), { kind: "done", code: 0, ms: 5, at: 99 }, "done");
-eq(model.seqStatus({ stopped: "", ms: 7 }, 1), { kind: "done", code: 0, ms: 7, at: 1 }, "a flow that went well");
-eq(model.seqStatus({ stopped: "failed", code: 3, ms: 7 }, 1), { kind: "failed", code: 3, ms: 7, at: 1 }, "a flow that failed at a step");
-eq(model.seqStatus({ stopped: "cancelled", ms: 7 }, 1).kind, "cancelled", "a flow that was cancelled");
-eq(model.seqStatus({ stopped: "blocked", ms: 0 }, 1).kind, "startFailed", "a flow that could not go on");
 // The favorites fill themselves from how often each task was started.
 {
   const task = (id, extra = {}) => ({ id, title: id, ...extra });
@@ -217,13 +213,14 @@ eq(model.seqStatus({ stopped: "blocked", ms: 0 }, 1).kind, "startFailed", "a flo
   eq(fav(["a", "b", "c"].map((id, i) => use(id, 3 - i)), { max: 2 }), "ab", "favorites: the rules are the ones given");
   eq(model.FAVORITES, { max: 5 }, "favorites: the rules");
 }
-// The last run that Go kept (backend.lastRuns): used as it is, or not at all.
-eq(model.restoredStatus({ kind: "done", code: 0, ms: 5, at: 99 }), { kind: "done", code: 0, ms: 5, at: 99 }, "restored: done");
-eq(model.restoredStatus({ kind: "failed", code: 2, ms: 0, at: 1, extra: "x" }), { kind: "failed", code: 2, ms: 0, at: 1 }, "restored: only the known fields");
-for (const kind of ["cancelled", "startFailed"]) eq(model.restoredStatus({ kind, code: -1, ms: 1, at: 1 })?.kind, kind, "restored: " + kind);
+// How a run ended, from Go (the field status of the events, and backend.lastRuns): used as it is, or not at all. The window
+// does not work it out itself.
+eq(model.statusOf({ kind: "done", code: 0, ms: 5, at: 99 }), { kind: "done", code: 0, ms: 5, at: 99 }, "status: done");
+eq(model.statusOf({ kind: "failed", code: 2, ms: 0, at: 1, extra: "x" }), { kind: "failed", code: 2, ms: 0, at: 1 }, "status: only the known fields");
+for (const kind of ["cancelled", "startFailed"]) eq(model.statusOf({ kind, code: -1, ms: 1, at: 1 })?.kind, kind, "status: " + kind);
 for (const bad of [null, undefined, "x", 5, {}, { kind: "running", code: 0, ms: 1, at: 1 }, { kind: "done", code: 0, ms: 1, at: 0 },
   { kind: "done", code: 0, ms: -1, at: 1 }, { kind: "done", code: "0", ms: 1, at: 1 }, { kind: "done", code: 0, ms: NaN, at: 1 }, { kind: "done", ms: 1, at: 1 }]) {
-  eq(model.restoredStatus(bad), null, "restored: not usable: " + JSON.stringify(bad));
+  eq(model.statusOf(bad), null, "status: not usable: " + JSON.stringify(bad));
 }
 eq(model.agoParts(5000), ["agoNow"], "just now");
 eq(model.agoParts(-5000), ["agoNow"], "a clock that is a little ahead");
@@ -233,8 +230,6 @@ eq(model.agoParts(49 * 3600000), ["agoDay", 2], "days");
 eq(model.showCommand("git commit -m {message} -- {path} {project}", { message: "fix the list", path: "." }), 'git commit -m "fix the list" -- . {project}', "the command as it ran");
 eq(model.showCommand("echo {x}", { x: "" }), 'echo ""', "an empty value");
 eq(model.showCommand("echo {x}", { x: 'a"b' }), 'echo "a\\"b"', "a quote in a value");
-eq(model.endStatus({ code: 2, cancelled: false, ms: 5 }).kind, "failed", "failed");
-eq(model.endStatus({ code: -1, cancelled: true, ms: 5 }).kind, "cancelled", "cancelled");
 eq([model.markOf(null, false), model.markOf({ kind: "done" }, false), model.markOf({ kind: "failed" }, false), model.markOf({ kind: "cancelled" }, false), model.markOf({ kind: "done" }, true)], ["", "ok", "fail", "stop", "running"], "marks");
 
 eq(model.projectUrl("C:\\Users\\a b\\p&q"), "/?project=C%3A%5CUsers%5Ca%20b%5Cp%26q", "the address of a project");
@@ -456,6 +451,46 @@ eq(model.projectOfSearch(""), "", "no project");
   eq(form.withoutIndex(["a", "b", "c"], 1), ["a", "c"], "remove");
   ok(form.sameData({ a: 1, b: { c: [1, { d: 2, e: 3 }] } }, { b: { c: [1, { e: 3, d: 2 }] }, a: 1 }), "sameData ignores the order of keys");
   ok(!form.sameData({ a: [1, 2] }, { a: [2, 1] }), "sameData keeps the order of lists");
+}
+
+// ---------- The contract between the window and Go ----------
+// frontend/js/backend.js calls the methods of the Wails service by name and listens to events by name. A typo there
+// shows only when the call is made, so the names are compared with the Go code here.
+{
+  const read = (...parts) => readFileSync(path.join(root, ...parts), "utf8");
+  const backend = read("frontend", "js", "backend.js");
+  const goService = read("cmd", "taskframe", "service.go");
+
+  const called = [...backend.matchAll(/Call\.ByName\(service \+ "([A-Za-z]+)"/g)].map(m => m[1]);
+  const offered = [...goService.matchAll(/^func \(\w+ \*TaskService\) ([A-Z]\w*)\(/gm)].map(m => m[1]);
+  ok(called.length > 20 && offered.length > 20, "found the calls and the methods");
+  eq(new Set(called).size, called.length, "backend.js: no method is wrapped twice");
+  eq([...new Set(called)].sort(), [...new Set(offered)].sort(), "backend.js calls exactly the methods of TaskService");
+  ok(/const service = "main\.TaskService\."/.test(backend), "the service name is main.TaskService (package main, type TaskService)");
+  ok(/^type TaskService struct/m.test(goService) && /^package main/m.test(goService), "TaskService is in package main");
+
+  // The events: the names that Go emits are the names that the window listens to, and the other way round.
+  const emitted = new Set();
+  const goDir = path.join(root, "internal", "app");
+  for (const file of readdirSync(goDir).filter(name => name.endsWith(".go") && !name.endsWith("_test.go"))) {
+    for (const m of readFileSync(path.join(goDir, file), "utf8").matchAll(/\.emit\("([a-z]+:[a-z]+)"/g)) emitted.add(m[1]);
+  }
+  const listened = new Set([...backend.matchAll(/Events\.On\("([a-z]+:[a-z]+)"/g)].map(m => m[1]));
+  eq([...emitted].sort(), [...listened].sort(), "events: Go emits what the window listens to");
+  eq([...emitted].sort(), ["seq:done", "task:done", "task:output", "task:started"], "the four events");
+
+  // What app.js uses of backend.js exists, and what backend.js offers is used (the exception is named here).
+  const exported = [...backend.matchAll(/^export const (\w+) =/gm)].map(m => m[1]);
+  const appSource = read("frontend", "js", "app.js");
+  const usedByApp = new Set([...appSource.matchAll(/\bbackend\.(\w+)/g)].map(m => m[1]));
+  for (const name of usedByApp) ok(exported.includes(name) || name === "js", `app.js uses backend.${name}, backend.js has no such export`);
+  eq(exported.filter(name => !usedByApp.has(name)), [], "backend.js exports nothing that app.js does not use");
+
+  // The fields that the window reads from the events are in the Go types.
+  const goRunner = read("internal", "app", "runner.go") + read("internal", "app", "sequence.go");
+  for (const field of ["project", "run", "task", "index", "total", "text", "code", "cancelled", "ms", "ran", "stopped", "detail", "status"]) {
+    ok(goRunner.includes(`json:"${field}`), `event field "${field}" exists in Go`);
+  }
 }
 
 console.log(`logic: ok (${checks} checks)`);

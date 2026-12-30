@@ -57,7 +57,8 @@ func TestBuiltinTasksAreSafe(t *testing.T) {
 				}
 			}
 			loaded := tasks.Load(tmp, goos)
-			for id, args := range loaded.Commands {
+			for id, exec := range loaded.Exec {
+				args := exec.Args
 				// a shell is allowed only with fixed words (cmd /c type .gitignore), never with a value that a person types
 				if shells[strings.ToLower(strings.TrimSuffix(args[0], ".exe"))] && strings.Contains(tasksText(loaded, id), "{") {
 					t.Errorf("%s/%s starts a shell with a placeholder: %v", s.ID, id, args)

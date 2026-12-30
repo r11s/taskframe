@@ -1,0 +1,15 @@
+{
+  "title": "Install packages",
+  "description": "npm install: fetches Playwright, which only the tests of the window need. Locked when it is there already.",
+  "group": "Setup",
+  "order": 1,
+  "command": [
+    "npm",
+    "install"
+  ],
+  "when": {
+    "missing": [
+      "node_modules/playwright"
+    ]
+  }
+}

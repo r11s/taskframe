@@ -192,6 +192,8 @@ func TestCancelAndBusy(t *testing.T) {
 	if !done.Cancelled || time.Since(began) > 10*time.Second {
 		t.Errorf("cancel: %+v after %v", done, time.Since(began))
 	}
+	// The project is busy until the sequence is over (the event after the last "task:done"), not only until the task ended.
+	waitSeq(t, ev)
 	if r := s.Run(project, "t", nil); r.Err != "" { // free again
 		t.Errorf("after the end: %+v", r)
 	}

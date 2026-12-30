@@ -7,7 +7,6 @@ import (
 	"path/filepath"
 	"time"
 
-	"taskframe/internal/proc"
 	"taskframe/internal/tasks"
 )
 
@@ -20,13 +19,13 @@ func (s *Service) Variables(project string) map[string]string {
 	if err != nil {
 		abs = project
 	}
-	git := func(args ...string) (string, error) {
-		// fsmonitor is a program that a repository can name; no optional locks: reading must not disturb a commit
-		all := append([]string{"git", "-c", "core.fsmonitor=false", "-C", abs}, args...)
-		return proc.Output(abs, all, "GIT_OPTIONAL_LOCKS=0")
-	}
-	if s.trustStatus(abs) != "" {
-		git = nil
+	var git func(args ...string) (string, error)
+	// no optional locks: reading must not disturb a commit
+	if read, _ := s.reader(abs, "", "GIT_OPTIONAL_LOCKS=0"); read != nil {
+		git = func(args ...string) (string, error) {
+			// fsmonitor is a program that a repository can name
+			return read(append([]string{"git", "-c", "core.fsmonitor=false", "-C", abs}, args...))
+		}
 	}
 	vars := tasks.Variables(time.Now(), git)
 	if name, _, ok := tasks.ProjectHead(abs); ok {
@@ -59,10 +58,11 @@ func (s *Service) Choices(project, id, field string) ChoicesResult {
 			if f.Name != field || len(f.OptionsFrom) == 0 {
 				continue
 			}
-			if status := s.trustStatus(l.Info.Path); status != "" {
+			read, status := s.reader(l.Info.Path, id)
+			if read == nil {
 				return ChoicesResult{Err: "untrusted", Detail: status, Options: []string{}}
 			}
-			fields, bad := tasks.ResolveChoices(l.Info.Path, []tasks.Field{f})
+			fields, bad := tasks.ResolveChoices([]tasks.Field{f}, read)
 			if bad.Err != "" {
 				return ChoicesResult{Err: bad.Err, Detail: bad.Detail, Options: []string{}}
 			}

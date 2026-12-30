@@ -73,18 +73,6 @@ func (s *Service) windowOf(ctx context.Context) *pwin {
 	return nil
 }
 
-// windowFor is the window that shows the project, nil if there is none.
-func (s *Service) windowFor(project string) *pwin {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	for _, w := range s.wins {
-		if w.project != "" && store.SameKey(w.project) == store.SameKey(project) {
-			return w
-		}
-	}
-	return nil
-}
-
 func (w *pwin) bringToFront() {
 	if w.win.IsMinimised() {
 		w.win.UnMinimise()
@@ -171,6 +159,30 @@ func (s *Service) OpenProject(ctx context.Context, path string) OpenResult {
 	return s.open(s.windowOf(ctx), path)
 }
 
+// placement is what happens with a project that is to be shown.
+type placement int
+
+const (
+	focusExisting placement = iota // a window has it: that one comes to the front
+	showHere                       // the window that asked has no project: it shows this one
+	openNewWindow                  // a window of its own
+)
+
+// place decides what to do with a project. projects holds the project of every window ("" for a start view), from
+// is the index of the window that asked (-1 if none). For focusExisting the second result is the window that has the
+// project, and closeFrom tells that the window that asked was an empty start view that is not needed any more.
+func place(projects []string, from int, project string) (act placement, target int, closeFrom bool) {
+	for i, p := range projects {
+		if p != "" && store.SameKey(p) == store.SameKey(project) {
+			return focusExisting, i, from >= 0 && from != i && projects[from] == ""
+		}
+	}
+	if from >= 0 && projects[from] == "" {
+		return showHere, from, false
+	}
+	return openNewWindow, -1, false
+}
+
 func (s *Service) open(from *pwin, path string) OpenResult {
 	abs, err := filepath.Abs(path)
 	if err != nil {
@@ -183,20 +195,35 @@ func (s *Service) open(from *pwin, path string) OpenResult {
 	if !st.IsDir() {
 		return OpenResult{Err: "notFolder"}
 	}
-	if w := s.windowFor(abs); w != nil {
-		w.bringToFront()
-		if from != nil && from != w && from.project == "" {
+	s.mu.Lock()
+	projects := make([]string, len(s.wins))
+	fromIndex := -1
+	for i, w := range s.wins {
+		projects[i] = w.project
+		if w == from {
+			fromIndex = i
+		}
+	}
+	act, target, closeFrom := place(projects, fromIndex, abs)
+	var existing *pwin
+	switch act {
+	case focusExisting:
+		existing = s.wins[target]
+	case showHere:
+		from.project = abs
+	}
+	s.mu.Unlock()
+	switch act {
+	case focusExisting:
+		existing.bringToFront()
+		if closeFrom {
 			go func() { // the empty start window is not needed any more
 				time.Sleep(30 * time.Millisecond)
 				from.win.Close()
 			}()
 		}
 		return OpenResult{Focused: true, Path: abs}
-	}
-	if from != nil && from.project == "" {
-		s.mu.Lock()
-		from.project = abs
-		s.mu.Unlock()
+	case showHere:
 		return OpenResult{Navigate: true, Path: abs}
 	}
 	s.newWindow(abs)

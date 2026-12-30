@@ -23,11 +23,10 @@ export const attach = (path, name) => Call.ByName(service + "Attach", path, name
 export const openProject = path => Call.ByName(service + "OpenProject", path);
 // Lets the person choose a folder; the answer is the same ({ cancelled: true } if none).
 export const chooseProject = () => Call.ByName(service + "ChooseProject");
-// Starts a task: { err, detail, run, command }. values: what the person put into the fields (name -> text).
-// err "untrusted" (detail "new" or "changed"): ask, then trust and run again; "fieldRequired" and "badValue" (detail: the field).
-export const run = (path, id, values) => Call.ByName(service + "Run", path, id, values);
-// Starts the tasks one after the other: ids in this order, values: { id: { field: text } }. The answer is the one of
-// run (with task: the task an error is about). The window learns the rest from the events (below).
+// Starts the tasks one after the other (one task is a sequence of one): ids in this order, values: { id: { field: text } }.
+// The answer: { err, detail, run, command, task } (task: the task an error is about). err "untrusted" (detail "new" or
+// "changed"): ask, then trust and run again; "fieldRequired" and "badValue" (detail: the field). The window learns the
+// rest from the events (below).
 export const runMany = (path, ids, values) => Call.ByName(service + "RunMany", path, ids, values);
 // Stops the task that runs in the project, and the ones that would follow.
 export const cancel = path => Call.ByName(service + "Cancel", path);
@@ -76,7 +75,7 @@ export const deleteTask = (path, id) => Call.ByName(service + "DeleteTask", path
 export const onStarted = fn => Events.On("task:started", event => fn(event.data));
 // A piece of output of a task: { project, run, task, text }.
 export const onOutput = fn => Events.On("task:output", event => fn(event.data));
-// A task ended: { project, run, task, code, cancelled, ms }.
+// A task ended: { project, run, task, code, cancelled, ms, status } (status: how it ended, { kind, code, ms, at }).
 export const onDone = fn => Events.On("task:done", event => fn(event.data));
-// The sequence is over: { project, total, ran, stopped ("" or failed, cancelled, blocked, untrusted, busy, startFailed), task, detail }.
+// The sequence is over: { project, total, ran, stopped ("" or failed, cancelled, blocked, untrusted, busy, startFailed), task, detail, code, ms, status }.
 export const onSeqDone = fn => Events.On("seq:done", event => fn(event.data));

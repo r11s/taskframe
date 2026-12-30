@@ -93,11 +93,17 @@ type ProjectInfo struct {
 	Detail   string  `json:"detail"`
 }
 
-// Loaded is a project with the commands of its tasks (the window never gets them as a list of arguments).
+// Exec is what runs for a task: the program with its arguments, and the extra environment ("NAME=value"). The window
+// never gets it (it only gets the command as text, Task.Command).
+type Exec struct {
+	Args []string
+	Env  []string
+}
+
+// Loaded is a project with what runs for each of its tasks (by the id; flows and tasks with a problem have none).
 type Loaded struct {
-	Info     ProjectInfo
-	Commands map[string][]string // by the id of the task
-	Env      map[string][]string // the extra environment of a task ("NAME=value"), by the id
+	Info ProjectInfo
+	Exec map[string]Exec
 }
 
 type projectFile struct {
@@ -166,7 +172,7 @@ func projectName(abs string) string {
 
 // Load reads the project at path. goos is the system the commands are for.
 func Load(path, goos string) Loaded {
-	out := Loaded{Commands: map[string][]string{}, Env: map[string][]string{}}
+	out := Loaded{Exec: map[string]Exec{}}
 	abs, err := filepath.Abs(path)
 	if err != nil {
 		out.Info = ProjectInfo{Path: path, Err: "notFound", Detail: err.Error()}
@@ -245,8 +251,7 @@ func readTasks(root, abs, goos string, out *Loaded) ([]Task, error) {
 		}
 		task, args, env := parseTask(id, data, goos, abs)
 		if task.Problem == "" && len(task.Steps) == 0 {
-			out.Commands[id] = args
-			out.Env[id] = env
+			out.Exec[id] = Exec{Args: args, Env: env}
 		}
 		list = append(list, task)
 	}

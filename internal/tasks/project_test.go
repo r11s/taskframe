@@ -115,8 +115,8 @@ func TestLoadProject(t *testing.T) {
 	if a := byID["a-status"]; a.Problem != "" || a.Description != "d" || a.Command != "git status" || a.Group != "Git" {
 		t.Errorf("a-status: %+v", a)
 	}
-	if !reflect.DeepEqual(l.Commands["a-status"], []string{"git", "status"}) || l.Commands["c-bad"] != nil {
-		t.Errorf("commands: %v", l.Commands)
+	if !reflect.DeepEqual(l.Exec["a-status"].Args, []string{"git", "status"}) || l.Exec["c-bad"].Args != nil {
+		t.Errorf("commands: %v", l.Exec)
 	}
 	// groups: the listed ones first (no double, no empty name), then those only the tasks name
 	var groups []string

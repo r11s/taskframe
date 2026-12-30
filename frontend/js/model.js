@@ -87,22 +87,6 @@ export function formatDuration(ms, decimal = ".") {
   return m ? `${Math.floor(seconds / 3600)} h ${m} min` : `${Math.floor(seconds / 3600)} h`;
 }
 
-// endStatus is the state of a task after the "task:done" event of Go: { kind, code, ms, at }.
-// kind: "done" (code 0), "failed", "cancelled". at: when it ended (milliseconds since 1970).
-export function endStatus(done, now = Date.now()) {
-  if (done.cancelled) return { kind: "cancelled", code: done.code, ms: done.ms, at: now };
-  return { kind: done.code === 0 ? "done" : "failed", code: done.code, ms: done.ms, at: now };
-}
-
-// seqStatus is the state of a flow after the "seq:done" event of Go: like endStatus; a sequence that could not go on
-// (locked, no permission, could not start) is "startFailed".
-export function seqStatus(end, now = Date.now()) {
-  if (end.stopped === "") return { kind: "done", code: 0, ms: end.ms, at: now };
-  if (end.stopped === "failed") return { kind: "failed", code: end.code, ms: end.ms, at: now };
-  if (end.stopped === "cancelled") return { kind: "cancelled", code: -1, ms: end.ms, at: now };
-  return { kind: "startFailed", code: -1, ms: end.ms, at: now };
-}
-
 // The list of favorites fills itself: the tasks that the person started most often, for good (what was favorite half a
 // year ago is still it when the project is taken up again).
 export const FAVORITES = { max: 5 }; // at most 5 tasks
@@ -124,9 +108,12 @@ export function favoriteTasks(tasks, usage, rules = FAVORITES) {
   return tasks.filter(task => ids.has(task.id)).sort((a, b) => collator.compare(a.title, b.title) || (a.id < b.id ? -1 : 1));
 }
 
-// restoredStatus is the state of a task from what Go kept of its last run (backend.lastRuns): { kind, code, ms, at } like
-// endStatus. null if there is none or it cannot be used (the file may have been edited).
-export function restoredStatus(run) {
+// statusOf is the state of a task or flow from how Go says it ended: { kind, code, ms, at }. Go works this out once, for the
+// events "task:done" and "seq:done" (their field status) and for what it keeps (backend.lastRuns); the window only checks it.
+// kind: "done", "failed", "cancelled" or "startFailed" (a flow that could not go on: locked, no permission, could not
+// start). at: when it ended (milliseconds since 1970). null if there is none or it cannot be used (the file may have
+// been edited).
+export function statusOf(run) {
   if (!run || typeof run !== "object") return null;
   if (!["done", "failed", "cancelled", "startFailed"].includes(run.kind)) return null;
   const { code, ms, at } = run;

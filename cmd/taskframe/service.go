@@ -78,10 +78,6 @@ func (t *TaskService) Choices(project, id, field string) app.ChoicesResult {
 	return t.svc.Choices(project, id, field)
 }
 
-func (t *TaskService) Run(project, id string, values map[string]string) app.RunResult {
-	return t.svc.Run(project, id, values)
-}
-
 func (t *TaskService) RunMany(project string, ids []string, values map[string]map[string]string) app.RunResult {
 	return t.svc.RunMany(project, ids, values)
 }

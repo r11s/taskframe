@@ -30,13 +30,16 @@ type outputEvent struct {
 	Text    string `json:"text"`
 }
 
+// doneEvent: a task ended. Status is how it ended, as the window shows it and as it is kept for the next start
+// (store.Run): the window does not work this out again.
 type doneEvent struct {
-	Project   string `json:"project"`
-	Run       int    `json:"run"`
-	Task      string `json:"task"`
-	Code      int    `json:"code"`
-	Cancelled bool   `json:"cancelled"`
-	Ms        int64  `json:"ms"`
+	Project   string    `json:"project"`
+	Run       int       `json:"run"`
+	Task      string    `json:"task"`
+	Code      int       `json:"code"`
+	Cancelled bool      `json:"cancelled"`
+	Ms        int64     `json:"ms"`
+	Status    store.Run `json:"status"`
 }
 
 // run is a task that is running.
@@ -52,7 +55,7 @@ type run struct {
 	okCodes   []int // exit codes (besides 0) that count as success
 }
 
-// RunResult is the answer to Run and RunMany. Err is "" (it started), or "noProject", "noTask", "problem", "blocked"
+// RunResult is the answer to RunMany. Err is "" (it started), or "noProject", "noTask", "problem", "blocked"
 // (the condition "when" of the task does not hold; Detail: the path), "untrusted" (Detail: "new" or "changed"),
 // "fieldRequired" or "badValue" (Detail: the field), "busy" or "startFailed". Task is the task that the error is about.
 type RunResult struct {
@@ -63,13 +66,23 @@ type RunResult struct {
 	Command string `json:"command"`
 }
 
-// Run starts one task: a sequence of one (see RunMany). values are what the person put into its fields.
-func (s *Service) Run(project, id string, values map[string]string) RunResult {
-	return s.RunMany(project, []string{id}, map[string]map[string]string{id: values})
+// launch is a task that is to start: the task, what runs for it, what the person put into its fields, and its place in
+// the sequence (index counts from 1).
+type launch struct {
+	task   *tasks.Task
+	exec   tasks.Exec
+	values map[string]string
+	index  int
+	total  int
 }
 
-// start runs the command in the folder of the project.
-func (s *Service) start(project, id string, args, env []string, okCodes []int, shown string, values map[string]string, index, total int) (*run, RunResult) {
+// start runs the command of a task in the folder of the project. This is the one place where a task starts, so here
+// the project must be allowed (see Trust), also for the second step of a flow.
+func (s *Service) start(project string, l launch) (*run, RunResult) {
+	id := l.task.ID
+	if status := s.trustStatus(project); status != "" {
+		return nil, RunResult{Err: "untrusted", Detail: status, Command: l.task.Command, Task: id}
+	}
 	key := store.SameKey(project)
 	s.mu.Lock()
 	if s.runs[key] != nil {
@@ -77,11 +90,10 @@ func (s *Service) start(project, id string, args, env []string, okCodes []int, s
 		return nil, RunResult{Err: "busy", Task: id}
 	}
 	taskDir := filepath.Join(project, tasks.Folder, id)
-	words := tasks.Expand(args, project, taskDir, values)
+	words := tasks.Expand(l.exec.Args, project, taskDir, l.values)
 	cmd := exec.Command(words[0], words[1:]...)
 	cmd.Dir = project
-	cmd.Env = append(os.Environ(), env...)
-	cmd.Env = append(cmd.Env, "TASKFRAME_PROJECT="+project, "TASKFRAME_TASK="+id, "TASKFRAME_TASK_DIR="+taskDir)
+	cmd.Env = append(append(os.Environ(), l.exec.Env...), commandEnv(project, id)...)
 	proc.Prepare(cmd)
 	reader, writer, err := os.Pipe()
 	if err != nil {
@@ -97,12 +109,12 @@ func (s *Service) start(project, id string, args, env []string, okCodes []int, s
 	}
 	writer.Close() // only the program writes now
 	s.nextRun++
-	r := &run{id: s.nextRun, project: project, task: id, okCodes: okCodes, cmd: cmd, finished: make(chan struct{}), ended: make(chan struct{})}
+	r := &run{id: s.nextRun, project: project, task: id, okCodes: l.task.OkCodes, cmd: cmd, finished: make(chan struct{}), ended: make(chan struct{})}
 	s.runs[key] = r
 	s.mu.Unlock()
-	s.emit("task:started", startedEvent{Project: project, Run: r.id, Task: id, Index: index, Total: total}) // before any output
+	s.emit("task:started", startedEvent{Project: project, Run: r.id, Task: id, Index: l.index, Total: l.total}) // before any output
 	go s.pump(r, reader, key)
-	return r, RunResult{Run: r.id, Task: id, Command: shown}
+	return r, RunResult{Run: r.id, Task: id, Command: l.task.Command}
 }
 
 // startError says in a few words why a program did not start.
@@ -206,7 +218,8 @@ func (s *Service) pump(r *run, source *os.File, key string) {
 	close(r.finished)
 	r.code = code
 	done := doneEvent{Project: r.project, Run: r.id, Task: r.task, Code: code, Cancelled: r.cancelled.Load(), Ms: time.Since(began).Milliseconds()}
-	s.noteRun(r.project, r.task, endRun(done))
+	done.Status = endRun(done)
+	s.noteRun(r.project, r.task, done.Status)
 	s.emit("task:done", done)
 	close(r.ended)
 }
@@ -258,8 +271,7 @@ func (s *Service) stopAll() {
 	}
 }
 
-// endRun is how the task ended, as it is kept for the next start of the program (the window works out the same from the
-// event: endStatus in frontend/js/model.js).
+// endRun is how the task ended: it goes to the window with the event and is kept for the next start of the program.
 func endRun(done doneEvent) store.Run {
 	kind := "failed"
 	switch {

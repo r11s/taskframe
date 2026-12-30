@@ -3,8 +3,6 @@ package tasks
 import (
 	"strings"
 	"unicode"
-
-	"taskframe/internal/proc"
 )
 
 const (
@@ -56,16 +54,20 @@ func HasDynamicChoices(fields []Field) bool {
 	return false
 }
 
-// ResolveChoices fills Options of the fields that have "optionsFrom" (a copy; the task keeps its fields). The caller has
-// made sure that the project is allowed to run commands.
-func ResolveChoices(project string, fields []Field) ([]Field, Bad) {
+// Reader runs a command of the project and gives what it wrote. It is made by the controller, which decides whether
+// the project may run commands at all; this package starts no program itself.
+type Reader func(words []string) (string, error)
+
+// ResolveChoices fills Options of the fields that have "optionsFrom" (a copy; the task keeps its fields), with the
+// output of read.
+func ResolveChoices(fields []Field, read Reader) ([]Field, Bad) {
 	out := make([]Field, len(fields))
 	copy(out, fields)
 	for i, f := range out {
 		if len(f.OptionsFrom) == 0 {
 			continue
 		}
-		text, err := proc.Output(project, f.OptionsFrom, "TASKFRAME_PROJECT="+project)
+		text, err := read(f.OptionsFrom)
 		if err != nil {
 			return nil, Bad{Err: "choicesFailed", Detail: f.Shown() + ": " + err.Error()}
 		}

@@ -54,7 +54,7 @@ func CheckTask(project, id string, data []byte, goos string) Check {
 		return res
 	}
 	var scratch Loaded
-	scratch.Commands, scratch.Env = map[string][]string{}, map[string][]string{}
+	scratch.Exec = map[string]Exec{}
 	before, _ := readTasks(filepath.Join(abs, Folder), abs, goos, &scratch) // no folder: no tasks yet
 	candidate, _, _ := parseTask(id, data, goos, abs)
 	var after []Task

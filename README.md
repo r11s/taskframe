@@ -47,7 +47,16 @@ The tests:
 ```
 go vet ./...
 go test ./...
-npm test          # the logic of the page, needs only Node
+npm test          # the logic of the page and the contract with Go, needs only Node
+```
+
+The window itself can be tested in a real browser (Chromium) with Playwright, which is not needed for anything else.
+Wails is replaced by a small stand-in, so no build is needed:
+
+```
+npm install
+npx playwright install chromium
+npm run test:browser
 ```
 
 ## Layout
@@ -67,7 +76,7 @@ npm test          # the logic of the page, needs only Node
 | `.tasks/` | the tasks of TaskFrame itself |
 | `docs/` | `FORMAT.md` (the format of `.tasks`) and the pictures of this file |
 | `scripts/` | the build scripts for Windows and Linux |
-| `tools/` | the test of the page logic (`npm test`) and the tool that makes the icon resource |
+| `tools/` | the test of the page logic (`npm test`), the tests of the window in a browser (`tools/browser/`, `npm run test:browser`) and the tool that makes the icon resource |
 | `icon/` | the icon of the program |
 
 The rules: the model files know no window and no process; the view only builds elements and sets text; the

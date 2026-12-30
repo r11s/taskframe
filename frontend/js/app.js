@@ -6,7 +6,7 @@ import { renderEditorBody, renderEditorId } from "./editor.js";
 import { emptyForm, fromText, sameData, slugify, toObject, toText, uniqueId, validId } from "./taskform.js";
 import { language, t } from "./i18n.js";
 import { OutputBuffer } from "./output.js";
-import { agoParts, autoDue, mkDefaultChosen, mkIds, mkImplied, tcAddIds, tcCounts, tcDefaultChosen, tcText, tcToggle, formatStamp, defaultValues, fillVariables, hasVariables, endStatus, favoriteTasks, FAVORITES, firstMissing, restoredStatus, groupTasks, markOf, neighbourVisible, openGroups, pickTask, projectOfSearch, projectUrl, seqStatus, showCommand, visibleTasks, visualOrder } from "./model.js";
+import { agoParts, autoDue, mkDefaultChosen, mkIds, mkImplied, tcAddIds, tcCounts, tcDefaultChosen, tcText, tcToggle, formatStamp, defaultValues, fillVariables, hasVariables, favoriteTasks, FAVORITES, firstMissing, groupTasks, markOf, neighbourVisible, openGroups, pickTask, projectOfSearch, projectUrl, showCommand, statusOf, visibleTasks, visualOrder } from "./model.js";
 import { blockedText, fieldId, groupVars, MARKS, problemText, renderFields, renderList, renderMakeTasks, renderRecent, renderSteps, renderToolchainPlan, renderToolchains, setFieldsDisabled, setProjectColors, statusLine, updateSteps } from "./view.js";
 
 const $ = id => document.getElementById(id);
@@ -258,7 +258,7 @@ async function restoreRuns(info) {
     return; // no time to show is no reason to stop
   }
   for (const task of info.tasks ?? []) {
-    const status = restoredStatus(runs?.[task.id]);
+    const status = statusOf(runs?.[task.id]);
     const s = taskState(task.id);
     if (!status || s.status || s.live) continue;
     s.status = status;
@@ -675,8 +675,8 @@ function onDone(event) {
     s.out = s.live;
     s.live = null;
   }
-  s.status = endStatus(event);
-  if (event.code === 0 && !event.cancelled) {
+  s.status = statusOf(event.status);
+  if (s.status?.kind === "done") {
     s.values = null; // done: the next time the inputs are empty again
     state.fieldsKey = "";
     state.flowKey = "";
@@ -691,7 +691,7 @@ function onSeqDone(event) {
   clearInterval(state.ticker);
   if (state.runFlow) {
     const flow = taskState(state.runFlow);
-    flow.status = seqStatus(event);
+    flow.status = statusOf(event.status);
     flow.restored = false;
   }
   const stoppedAt = event.stopped && !["failed", "cancelled"].includes(event.stopped);

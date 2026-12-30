@@ -5,6 +5,10 @@
   "type": "module",
   "description": "TaskFrame: the tasks of a project in a window of its own",
   "scripts": {
-    "test": "node tools/test-logic.mjs"
+    "test": "node tools/test-logic.mjs",
+    "test:browser": "node tools/browser/run.mjs"
+  },
+  "devDependencies": {
+    "playwright": "^1.63.0"
   }
 }

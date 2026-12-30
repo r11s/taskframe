@@ -118,7 +118,7 @@ func TestLoadProjectFields(t *testing.T) {
 	if by["bad"].Problem != "badFields" || by["bad"].Detail == "" {
 		t.Errorf("bad: %+v", by["bad"])
 	}
-	if _, ok := l.Commands["bad"]; ok {
+	if _, ok := l.Exec["bad"]; ok {
 		t.Error("a task with bad fields must not run")
 	}
 	raw, _ := json.Marshal(by["none"])
