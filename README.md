@@ -17,7 +17,7 @@ Runs the tasks of a project in a window of its own: build, test, commit, publish
 - **Asks before it runs.** The first run of the tasks of a project, and every run after `.tasks` changed, needs your "yes".
 - Windows and Ubuntu (the code is prepared for macOS, but not built or tested there yet). Made with [Wails](https://wails.io) (Go and a web page); no other dependencies.
 
-Status: version 0.1.0, the first release (see [CHANGELOG.md](CHANGELOG.md)). Tasks can ask for input (text, a choice or a secret) before they start, flows run several tasks one after the other with one click, and toolchains add ready-made tasks for Git and Go. A log, a protocol and groups with their own page come next.
+Status: version 0.2.1 (see [CHANGELOG.md](CHANGELOG.md)). Tasks can ask for input (text, a choice or a secret) before they start, flows run several tasks one after the other with one click, and toolchains add ready-made tasks for Git and Go. A log, a protocol and groups with their own page come next.
 
 ## Use
 

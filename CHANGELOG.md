@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.0 – first release
+## 0.2.1 – Release
 
 TaskFrame runs the tasks of a project in a window of its own: build, test, commit, publish. No shell needed.
 
@@ -29,6 +29,11 @@ TaskFrame runs the tasks of a project in a window of its own: build, test, commi
 **Platforms and languages**
 - Windows and Linux (Ubuntu). The code is prepared for macOS, but it is not built or tested there yet.
 - The window is in English and German.
+
+**Requirements**
+- Windows: the WebView2 runtime of Microsoft (part of Windows 11 and of current Windows 10).
+- Linux: GTK 4 and WebKitGTK 6.0 (Ubuntu 24.04 or newer), or GTK 3 and WebKitGTK 4.1 for the GTK 3 build. A desktop
+  installation usually has them.
 
 **Known limits**
 - The program is not signed. Windows may show a SmartScreen warning the first time you start `taskframe.exe`.
