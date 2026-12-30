@@ -200,8 +200,13 @@ eq(model.seqStatus({ stopped: "blocked", ms: 0 }, 1).kind, "startFailed", "a flo
   const fav = (usage, rules) => ids(model.favoriteTasks(tasks, usage, rules));
   eq(fav([]), "", "favorites: no use");
   eq(fav(undefined), "", "favorites: use missing");
-  eq(fav([use("c", 2), use("a", 3)]), "ac", "favorites: in the order of the list, not of the count");
+  eq(fav([use("c", 2), use("a", 3)]), "ac", "favorites: by title, not by count");
   eq(fav([use("a", 1), use("b", 2)]), "ab", "favorites: a task started once counts");
+  {
+    const titled = [task("x1", { title: "Zeta" }), task("x2", { title: "alpha" }), task("x3", { title: "Beta 10" }), task("x4", { title: "Beta 9" }), task("x5", { title: "Ärger" }), task("x6", { title: "alpha" })];
+    eq(ids(model.favoriteTasks(titled, titled.map(x => use(x.id, 1)), { max: 6 })), "x2x6x5x4x3x1", "favorites: sorted by title, without case, numbers as numbers, the same title by id");
+    eq(ids(model.favoriteTasks(titled, [use("x1", 5), use("x2", 4)], { max: 6 })), "x2x1", "favorites: by title whatever the use");
+  }
   eq(fav([use("a", 0), use("b", 1), { task: "c", count: -2, last: 5 }]), "b", "favorites: a task that was never started is no favorite");
   eq(fav(["a", "b", "c", "d", "e", "f"].map((id, i) => use(id, 2 + i))), "bcdef", "favorites: at most five, the most started");
   eq(fav(["a", "b", "c", "d", "e", "f"].map((id, i) => use(id, 3, 1000 + (i === 2 ? 0 : i)))), "abdef", "favorites: the same number: the one started last");

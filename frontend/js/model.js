@@ -110,7 +110,8 @@ export const FAVORITES = { max: 5 }; // at most 5 tasks
 // favoriteTasks picks the favorites out of tasks (the tasks of the project in the order of the list) from the use that
 // Go kept (backend.usage: [{ task, count, last }]). A task counts that is there, has no problem and does not start by
 // itself (auto: its starts say nothing); a task that was never started is no favorite. The most started come first when
-// there are more than rules.max; the same number: the one started last. The answer is in the order of tasks, so that the list does not jump about.
+// there are more than rules.max; the same number: the one started last. The answer is sorted by title (not by the
+// count): which tasks are in it changes now and then, but the order stays something the person can find a task by. The answer is in the order of tasks, so that the list does not jump about.
 export function favoriteTasks(tasks, usage, rules = FAVORITES) {
   const eligible = new Map(tasks.filter(task => !task.auto && !task.problem).map(task => [task.id, task]));
   const best = (Array.isArray(usage) ? usage : [])
@@ -119,7 +120,8 @@ export function favoriteTasks(tasks, usage, rules = FAVORITES) {
     .sort((a, b) => b.count - a.count || b.last - a.last)
     .slice(0, rules.max);
   const ids = new Set(best.map(e => e.id));
-  return tasks.filter(task => ids.has(task.id));
+  const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
+  return tasks.filter(task => ids.has(task.id)).sort((a, b) => collator.compare(a.title, b.title) || (a.id < b.id ? -1 : 1));
 }
 
 // restoredStatus is the state of a task from what Go kept of its last run (backend.lastRuns): { kind, code, ms, at } like
