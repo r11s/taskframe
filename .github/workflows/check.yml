@@ -1,0 +1,36 @@
+# Runs the checks on every push and pull request. The window itself is tested in Chromium with a stand-in for Wails
+# (see tools/browser), so no display and no WebView are needed.
+name: check
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: go vet ./...
+      - run: go test ./...
+      - run: npm ci
+      - run: npm test
+      - run: npx playwright install chromium
+      - run: npm run test:browser
+
+  linux:
+    # Without the program itself (it needs GTK and WebKitGTK): the model and the controller.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: go vet ./internal/...
+      - run: go test -race ./internal/...
