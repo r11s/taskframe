@@ -143,6 +143,7 @@ func (s *Service) RunMany(project string, ids []string, values map[string]map[st
 			flows = append(flows, id)
 		}
 	}
+	s.noteStarts(l.Info.Path, ids, byID)
 	go s.follow(l.Info.Path, key, q, r, steps, flows)
 	return res
 }
@@ -216,4 +217,18 @@ func seqRun(end seqDoneEvent) store.Run {
 		run.Kind = "cancelled"
 	}
 	return run
+}
+
+// noteStarts counts that the person started these tasks, for the list of the tasks used most. A flow counts once, not
+// with its steps. A task with "auto" is left out: it starts when it is selected, which says nothing about its use.
+func (s *Service) noteStarts(project string, ids []string, byID map[string]*tasks.Task) {
+	if s.mem == nil {
+		return
+	}
+	now := time.Now().UnixMilli()
+	for _, id := range ids {
+		if task := byID[id]; task != nil && !task.Auto {
+			_ = s.mem.NoteStart(project, id, now)
+		}
+	}
 }

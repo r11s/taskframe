@@ -66,6 +66,16 @@ func (s *Service) LastRuns(project string) map[string]store.Run {
 	return s.mem.Runs(abs)
 }
 
+// Usage tells how often the person started each task or flow of the project, and when the last time was (by task id).
+// The window picks the favorites from it: the tasks used most.
+func (s *Service) Usage(project string) []store.Use {
+	abs, err := filepath.Abs(project)
+	if err != nil || s.mem == nil {
+		return []store.Use{}
+	}
+	return s.mem.Usage(abs)
+}
+
 // RecentEntry is a project of the list of recent projects.
 type RecentEntry struct {
 	Path  string `json:"path"`

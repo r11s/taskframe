@@ -40,10 +40,23 @@ function setVars(node, vars) {
 // renderList shows the groups with their tasks. A group inside another is indented under it; a flow (a task that runs
 // other tasks) has a ▶ before its name. A group head is a button that opens and closes the group; the head of a
 // closed group shows when something in it runs or has failed. options: { selected, running, statuses (id -> status),
-// open (Map name -> boolean), onSelect(id), onToggle(name) }.
+// open (Map name -> boolean), onSelect(id), onToggle(name), colorOf(task) (a color for each task: the list of favorites
+// has no group heads), tabs ({ view: "fav" | "all", onView(view) }: "Favorites | All" above the list), hint (a text when
+// there is nothing to list) }.
 export function renderList(container, groups, projectColor, options) {
   container.replaceChildren();
   container.setAttribute("aria-label", t("tasksLabel"));
+  if (options.tabs) {
+    const tabs = el("div", { className: "list-tabs", role: "tablist" });
+    for (const view of ["fav", "all"]) {
+      const tab = el("button", { type: "button", className: "list-tab", role: "tab", dataset: { view }, title: t(view === "fav" ? "viewFavTip" : "viewAllTip") }, t(view === "fav" ? "viewFav" : "viewAll"));
+      tab.setAttribute("aria-selected", String(options.tabs.view === view));
+      tab.addEventListener("click", () => options.tabs.onView(view));
+      tabs.append(tab);
+    }
+    container.append(tabs);
+  }
+  if (options.hint) container.append(el("p", { className: "list-hint" }, options.hint));
   const onlyLoose = groups.length === 1 && groups[0].name === "";
   for (const group of groups) {
     const color = group.color || projectColor;
@@ -79,7 +92,7 @@ export function renderList(container, groups, projectColor, options) {
         dataset: { id: task.id },
       }, el("span", { className: "item-title" }, task.title), el("span", { className: "mark " + mark }, MARKS[mark] || ""));
       item.setAttribute("aria-current", String(task.id === options.selected));
-      setVars(item, groupVars(color));
+      setVars(item, groupVars(options.colorOf?.(task) || color));
       item.addEventListener("click", () => options.onSelect(task.id));
       container.append(item);
     }

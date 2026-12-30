@@ -26,6 +26,8 @@ func (t *TaskService) Recent() []app.RecentEntry { return t.svc.Recent() }
 
 func (t *TaskService) LastRuns(project string) map[string]store.Run { return t.svc.LastRuns(project) }
 
+func (t *TaskService) Usage(project string) []store.Use { return t.svc.Usage(project) }
+
 func (t *TaskService) Trust(project string) app.Result { return t.svc.Trust(project) }
 
 func (t *TaskService) CreateExample(project string) app.Result { return t.svc.CreateExample(project) }

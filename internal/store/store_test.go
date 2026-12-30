@@ -122,3 +122,73 @@ func TestRunsAreLimited(t *testing.T) {
 		t.Error("the project with the oldest run goes first")
 	}
 }
+
+func TestUsage(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "home")
+	m := New(dir)
+	if got := m.Usage("/p"); got == nil || len(got) != 0 {
+		t.Fatalf("nothing yet: %v", got)
+	}
+	m.NoteStart("/p", "build", 1000)
+	m.NoteStart("/p", "build", 3000)
+	m.NoteStart("/p", "build", 2000) // an earlier moment does not make "last" earlier
+	m.NoteStart("/p", "test", 500)
+	m.NoteStart("/q", "build", 10)
+	// what cannot be kept is left out
+	m.NoteStart("/p", "", 5)
+	m.NoteStart("/p", "x", 0)
+	got := New(dir).Usage("/p") // on the disk
+	if len(got) != 2 || got[0] != (Use{"build", 3, 3000}) || got[1] != (Use{"test", 1, 500}) {
+		t.Errorf("use in /p: %+v", got)
+	}
+	if len(m.Usage("/q")) != 1 || len(m.Usage("/none")) != 0 {
+		t.Error("projects are kept apart")
+	}
+	data, _ := os.ReadFile(filepath.Join(dir, "usage.json"))
+	if strings.Contains(string(data), "output") {
+		t.Error("the file has no output")
+	}
+	if err := New("").NoteStart("/p", "a", 5); err != nil || len(New("").Usage("/p")) != 0 {
+		t.Error("no folder")
+	}
+	// a file that was edited by hand: the wrong entries are ignored
+	key, _ := json.Marshal(SameKey("/p"))
+	os.WriteFile(filepath.Join(dir, "usage.json"), []byte(`{"projects":{`+string(key)+`:{"a":{"count":4,"last":9},"b":{"count":0,"last":9},"c":{"count":2,"last":0},"":{"count":2,"last":9}}}}`), 0o600)
+	if got := m.Usage("/p"); len(got) != 1 || got[0] != (Use{"a", 4, 9}) {
+		t.Errorf("edited file: %+v", got)
+	}
+	os.WriteFile(filepath.Join(dir, "usage.json"), []byte("no json"), 0o600)
+	if len(m.Usage("/p")) != 0 {
+		t.Error("a broken file means: nothing kept")
+	}
+	if err := m.NoteStart("/p", "a", 5); err != nil || len(m.Usage("/p")) != 1 {
+		t.Error("a broken file is written anew")
+	}
+}
+
+func TestUsageIsLimitedButNotByAge(t *testing.T) {
+	m := New(filepath.Join(t.TempDir(), "home"))
+	// the use of a task from long ago stays
+	m.NoteStart("/old", "build", 1)
+	m.NoteStart("/old", "build", 2)
+	for i := 1; i <= maxRunTasks+10; i++ {
+		m.NoteStart("/p", "t"+strconv.Itoa(i), int64(i))
+		m.NoteStart("/p", "t"+strconv.Itoa(i), int64(i)) // twice: they count the same
+	}
+	m.NoteStart("/p", "often", 1) // started once only, but the one that is used most below
+	got := m.Usage("/p")
+	if len(got) != maxRunTasks {
+		t.Errorf("tasks: %d", len(got))
+	}
+	for _, u := range got {
+		if u.Task == "t1" || u.Task == "often" && u.Count != 1 {
+			t.Errorf("the least used and oldest goes first: %+v", u)
+		}
+	}
+	for i := 1; i <= maxUseProjects+5; i++ {
+		m.NoteStart("/proj"+strconv.Itoa(i), "a", int64(1000+i))
+	}
+	if len(m.Usage("/proj1")) != 0 || len(m.Usage("/proj"+strconv.Itoa(maxUseProjects+5))) != 1 {
+		t.Error("the project with the oldest start goes first")
+	}
+}

@@ -273,6 +273,9 @@ typed once, in the place where it belongs.
 - **Cancel** ends the program and everything it started.
 - How each task and flow ended the last time (when, how long, the exit code) is kept in `~/.taskframe/runs.json`, so the window shows
   "ended 5 min ago" after the program was started anew too. The output is not kept.
+- How often you started each task or flow is kept in `~/.taskframe/usage.json` (a count and the last time; for good, no
+  output). The window lists the five tasks that you started most often under "Favorites" (a flow counts once,
+  not with its steps; a task with `auto` does not count). A project with five tasks or fewer has no tabs.
 - One task runs at a time in a project; the buttons of the others wait. Projects are independent of each other.
 - Text that is not UTF-8 is read as code page 850 on Windows (the console of cmd) and as Latin-1 elsewhere.
   A PowerShell script writes UTF-8 after `[Console]::OutputEncoding = [Text.Encoding]::UTF8`.

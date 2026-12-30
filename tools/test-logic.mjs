@@ -191,6 +191,27 @@ eq(model.seqStatus({ stopped: "", ms: 7 }, 1), { kind: "done", code: 0, ms: 7, a
 eq(model.seqStatus({ stopped: "failed", code: 3, ms: 7 }, 1), { kind: "failed", code: 3, ms: 7, at: 1 }, "a flow that failed at a step");
 eq(model.seqStatus({ stopped: "cancelled", ms: 7 }, 1).kind, "cancelled", "a flow that was cancelled");
 eq(model.seqStatus({ stopped: "blocked", ms: 0 }, 1).kind, "startFailed", "a flow that could not go on");
+// The favorites fill themselves from how often each task was started.
+{
+  const task = (id, extra = {}) => ({ id, title: id, ...extra });
+  const tasks = ["a", "b", "c", "d", "e", "f", "g", "auto", "bad"].map(id => task(id, id === "auto" ? { auto: true } : id === "bad" ? { problem: "noCommand" } : {}));
+  const use = (id, count, last = 1000) => ({ task: id, count, last });
+  const ids = list => list.map(x => x.id).join("");
+  const fav = (usage, rules) => ids(model.favoriteTasks(tasks, usage, rules));
+  eq(fav([]), "", "favorites: no use");
+  eq(fav(undefined), "", "favorites: use missing");
+  eq(fav([use("c", 2), use("a", 3)]), "ac", "favorites: in the order of the list, not of the count");
+  eq(fav([use("a", 1), use("b", 2)]), "ab", "favorites: a task started once counts");
+  eq(fav([use("a", 0), use("b", 1), { task: "c", count: -2, last: 5 }]), "b", "favorites: a task that was never started is no favorite");
+  eq(fav(["a", "b", "c", "d", "e", "f"].map((id, i) => use(id, 2 + i))), "bcdef", "favorites: at most five, the most started");
+  eq(fav(["a", "b", "c", "d", "e", "f"].map((id, i) => use(id, 3, 1000 + (i === 2 ? 0 : i)))), "abdef", "favorites: the same number: the one started last");
+  eq(fav([use("a", 4, 1)]), "a", "favorites: there is no age: what was used long ago stays");
+  eq(fav([use("auto", 9), use("bad", 9), use("gone", 9)]), "", "favorites: no auto task, no task with a problem, no task that is not there");
+  eq(fav([null, 5, "x", {}, { task: "a" }, { count: 3 }, { task: "a", count: "3" }, { task: "a", count: NaN }, use("a", 2)]), "a", "favorites: wrong entries are ignored");
+  eq(fav([{ task: "a", count: 3 }]), "a", "favorites: a missing time is no reason to leave a task out");
+  eq(fav(["a", "b", "c"].map((id, i) => use(id, 3 - i)), { max: 2 }), "ab", "favorites: the rules are the ones given");
+  eq(model.FAVORITES, { max: 5 }, "favorites: the rules");
+}
 // The last run that Go kept (backend.lastRuns): used as it is, or not at all.
 eq(model.restoredStatus({ kind: "done", code: 0, ms: 5, at: 99 }), { kind: "done", code: 0, ms: 5, at: 99 }, "restored: done");
 eq(model.restoredStatus({ kind: "failed", code: 2, ms: 0, at: 1, extra: "x" }), { kind: "failed", code: 2, ms: 0, at: 1 }, "restored: only the known fields");

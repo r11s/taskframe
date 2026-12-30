@@ -6,7 +6,7 @@ import { renderEditorBody, renderEditorId } from "./editor.js";
 import { emptyForm, fromText, sameData, slugify, toObject, toText, uniqueId, validId } from "./taskform.js";
 import { language, t } from "./i18n.js";
 import { OutputBuffer } from "./output.js";
-import { agoParts, autoDue, mkDefaultChosen, mkIds, mkImplied, tcAddIds, tcCounts, tcDefaultChosen, tcText, tcToggle, formatStamp, defaultValues, fillVariables, hasVariables, endStatus, firstMissing, restoredStatus, groupTasks, markOf, neighbourVisible, openGroups, pickTask, projectOfSearch, projectUrl, seqStatus, showCommand, visibleTasks, visualOrder } from "./model.js";
+import { agoParts, autoDue, mkDefaultChosen, mkIds, mkImplied, tcAddIds, tcCounts, tcDefaultChosen, tcText, tcToggle, formatStamp, defaultValues, fillVariables, hasVariables, endStatus, favoriteTasks, FAVORITES, firstMissing, restoredStatus, groupTasks, markOf, neighbourVisible, openGroups, pickTask, projectOfSearch, projectUrl, seqStatus, showCommand, visibleTasks, visualOrder } from "./model.js";
 import { blockedText, fieldId, groupVars, MARKS, problemText, renderFields, renderList, renderMakeTasks, renderRecent, renderSteps, renderToolchainPlan, renderToolchains, setFieldsDisabled, setProjectColors, statusLine, updateSteps } from "./view.js";
 
 const $ = id => document.getElementById(id);
@@ -26,6 +26,8 @@ const state = {
   cancelling: false,
   edit: null,        // the task in the editor (see openEditor), or null
   startedAt: 0,
+  usage: [],         // how often the person started each task (backend.usage): the favorites come from it
+  listView: "",      // "fav", "all" or "" (not chosen yet: the favorites if there are any)
   tasks: new Map(),  // id -> { out, live (OutputBuffers), status, values (the inputs), shown (the command as it ran), restored (the status is
   // from an earlier start of the program: there is no output) }
   vars: {},          // the values of the variables for the defaults ({date} ...)
@@ -143,6 +145,9 @@ const remember = () => { try { localStorage.setItem(storageKey(), state.selected
 const openKey = () => "taskframe.open." + state.path;
 const saveOpen = () => { try { localStorage.setItem(openKey(), JSON.stringify(state.savedOpen)); } catch { /* storage may be refused */ } };
 const recallOpen = () => { try { const stored = JSON.parse(localStorage.getItem(openKey())); return stored && typeof stored === "object" ? stored : {}; } catch { return {}; } };
+const viewKey = () => "taskframe.view." + state.path;
+const saveView = () => { try { localStorage.setItem(viewKey(), state.listView); } catch { /* storage may be refused */ } };
+const recallView = () => { try { const v = localStorage.getItem(viewKey()); return v === "fav" || v === "all" ? v : ""; } catch { return ""; } };
 const recall = () => { try { return localStorage.getItem(storageKey()) || ""; } catch { return ""; } };
 
 // --- Messages and views ---
@@ -286,7 +291,11 @@ async function load(first = false) {
   setProjectColors(info.color);
   showMessage(info.notice ? `${t("notice")}: ${info.notice}` : "");
   if (first) backend.attach(info.path, info.name);
-  if (first) await restoreRuns(info);
+  if (first) {
+    await restoreRuns(info);
+    state.listView = recallView();
+  }
+  await refreshUsage();
   if (!info.hasTasks) {
     setView("empty");
     return;
@@ -297,7 +306,8 @@ async function load(first = false) {
   // The task from before stays selected; a new choice is made among the tasks that are in sight.
   const wanted = state.selected || recall();
   const everything = visualOrder(state.groups);
-  const inSight = visibleTasks(state.groups, state.open);
+  const shown = shownList();
+  const inSight = visibleTasks(shown.groups, shown.open);
   state.selected = pickTask(everything.some(task => task.id === wanted) || !inSight.length ? everything : inSight, wanted);
   setView("tasks");
   renderAll();
@@ -314,9 +324,54 @@ function statuses() {
   return out;
 }
 
+// The use that Go kept: the favorites are the tasks used most.
+async function refreshUsage() {
+  try {
+    const usage = await backend.usage(state.path);
+    state.usage = Array.isArray(usage) ? usage : [];
+  } catch {
+    state.usage = []; // no favorites is no reason to stop
+  }
+}
+
+const favorites = () => (state.info ? favoriteTasks(visualOrder(state.groups), state.usage) : []);
+
+// Which list the window shows: "fav" or "all". A project with few tasks needs no favorites. Not chosen yet: the
+// favorites if there are any.
+function effectiveView() {
+  if (!state.info || state.info.tasks.length <= FAVORITES.max) return "all";
+  return state.listView || (favorites().length ? "fav" : "all");
+}
+
+// What the list shows: its groups (the favorites are one list without heads) and which groups are open.
+function shownList() {
+  if (effectiveView() === "all") return { groups: state.groups, open: state.open, favorites: false };
+  const tasks = favorites();
+  return { groups: tasks.length ? [{ name: "", title: "", parent: "", level: 0, color: "", tasks }] : [], open: new Map(), favorites: true };
+}
+
+// The person picked "Favorites" or "All": the selected task stays if the list has it, else the first one is selected.
+function chooseListView(view) {
+  state.listView = view;
+  saveView();
+  const tasks = visualOrder(shownList().groups);
+  if (tasks.length && !tasks.some(task => task.id === state.selected)) {
+    select(tasks[0].id);
+  } else {
+    renderAll();
+  }
+  $("list").querySelector(`[data-view="${view}"]`)?.focus();
+}
+
 function renderAll() {
   if (!state.info?.hasTasks) return;
-  renderList($("list"), state.groups, state.info.color, { selected: state.selected, running: state.running, statuses: statuses(), onSelect: select, open: state.open, onToggle: toggleGroup });
+  const shown = shownList();
+  const tabs = state.info.tasks.length > FAVORITES.max ? { view: shown.favorites ? "fav" : "all", onView: chooseListView } : null;
+  const hint = shown.favorites && !shown.groups.length ? t("noFavorites", FAVORITES.max) : "";
+  renderList($("list"), shown.groups, state.info.color, {
+    selected: state.selected, running: state.running, statuses: statuses(), onSelect: select, open: shown.open, onToggle: toggleGroup,
+    tabs, hint, colorOf: shown.favorites ? groupOf : null,
+  });
   renderTask();
 }
 
@@ -647,6 +702,7 @@ function onSeqDone(event) {
   state.runFlow = "";
   state.seqTotal = 0;
   renderAll();
+  refreshUsage().then(renderAll); // this start counts for the favorites
   refreshVars(); // the files changed, so the next message is a new one
   refreshChoices(); // a branch may have been made
 }
@@ -1135,7 +1191,8 @@ function onKey(event) {
   const inList = event.target.closest?.("#list");
   if (inList && (event.key === "ArrowDown" || event.key === "ArrowUp")) {
     event.preventDefault();
-    const next = neighbourVisible(state.groups, state.open, state.selected, event.key === "ArrowDown" ? 1 : -1);
+    const shown = shownList();
+    const next = neighbourVisible(shown.groups, shown.open, state.selected, event.key === "ArrowDown" ? 1 : -1);
     select(next);
     $("list").querySelector(`[data-id="${CSS.escape(next)}"]`)?.focus();
   }

@@ -2,6 +2,8 @@ package app
 
 import (
 	"path/filepath"
+	"strconv"
+	"strings"
 	"testing"
 
 	"taskframe/internal/store"
@@ -95,5 +97,41 @@ func TestEndRunAndSeqRun(t *testing.T) {
 		if got := seqRun(c.end); got.Kind != c.kind || got.Code != c.code {
 			t.Errorf("%+v: %+v", c.end, got)
 		}
+	}
+}
+
+func TestUsageCountsWhatThePersonStarts(t *testing.T) {
+	s, ev, project := seqProject(t, map[string]string{"a": "0", "b": "0", "c": "0"}, map[string]map[string]any{"c": {"auto": true}})
+	write(t, filepath.Join(project, ".tasks", "flow", "task.json"), `{"title":"flow","steps":["a","b"]}`)
+	s.Trust(project)
+	if got := s.Usage(project); got == nil || len(got) != 0 {
+		t.Fatalf("nothing yet: %v", got)
+	}
+	for _, id := range []string{"a", "flow", "c", "a"} {
+		if r := s.RunMany(project, []string{id}, nil); r.Err != "" {
+			t.Fatal(id, r)
+		}
+		waitSeq(t, ev)
+	}
+	var uses []string
+	for _, u := range s.Usage(project) {
+		if u.Last <= 0 {
+			t.Errorf("no time: %+v", u)
+		}
+		uses = append(uses, u.Task+"="+strconv.Itoa(u.Count))
+	}
+	// a twice, the flow once (not its steps a and b), the auto task not at all
+	if got := strings.Join(uses, " "); got != "a=2 flow=1" {
+		t.Errorf("use: %q", got)
+	}
+	// a start that did not happen is not counted
+	if r := s.RunMany(project, []string{"nothere"}, nil); r.Err == "" {
+		t.Fatal("should fail")
+	}
+	if len(s.Usage(project)) != 2 {
+		t.Error("a failed start was counted")
+	}
+	if got := (&Service{}).Usage(project); got == nil || len(got) != 0 {
+		t.Errorf("no memory: %v", got)
 	}
 }
