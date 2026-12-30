@@ -42,8 +42,8 @@ type Field struct {
 	re          *regexp.Regexp
 }
 
-// Shown is the name of a field for the person.
-func (f Field) Shown() string {
+// shown is the name of a field for the person.
+func (f Field) shown() string {
 	if f.Label != "" {
 		return f.Label
 	}
@@ -132,19 +132,19 @@ func CheckValues(fields []Field, given map[string]string) (map[string]string, Ba
 			v = strings.TrimSpace(v)
 		}
 		if len(v) > maxValue || strings.IndexFunc(v, unicode.IsControl) >= 0 {
-			return nil, Bad{Err: "badValue", Detail: f.Shown()}
+			return nil, Bad{Err: "badValue", Detail: f.shown()}
 		}
 		switch {
 		case f.Type == "choice":
 			if !contains(f.Options, v) {
-				return nil, Bad{Err: "badValue", Detail: f.Shown()}
+				return nil, Bad{Err: "badValue", Detail: f.shown()}
 			}
 		case v == "":
 			if f.Required {
-				return nil, Bad{Err: "fieldRequired", Detail: f.Shown()}
+				return nil, Bad{Err: "fieldRequired", Detail: f.shown()}
 			}
 		case f.re != nil && !f.re.MatchString(v):
-			return nil, Bad{Err: "badValue", Detail: f.Shown()}
+			return nil, Bad{Err: "badValue", Detail: f.shown()}
 		}
 		values[f.Name] = v
 	}

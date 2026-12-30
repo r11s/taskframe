@@ -8,7 +8,7 @@ export const isHex = value => typeof value === "string" && /^#[0-9a-fA-F]{6}$/.t
 const channels = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
 
 // luminance: 0 (black) to 1 (white), as WCAG defines it.
-export function luminance(hex) {
+function luminance(hex) {
   const [r, g, b] = channels(hex).map(c => {
     const v = c / 255;
     return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;

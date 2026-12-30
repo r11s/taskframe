@@ -87,7 +87,8 @@ for (const code of goCodes) {
   if (["untrusted", "exists"].includes(code)) continue; // the window handles these by itself
   ok(`err_${code}` in texts.de, `missing: err_${code}`);
 }
-const project = readFileSync(path.join(root, "internal", "tasks", "project.go"), "utf8");
+const tasksDir = path.join(root, "internal", "tasks");
+const project = readdirSync(tasksDir).filter(name => name.endsWith(".go") && !name.endsWith("_test.go")).map(name => readFileSync(path.join(tasksDir, name), "utf8")).join("\n");
 for (const code of ["badJson", "noCommand", "badCommand", "badWhen", "badFields", "badEnv", "badSteps"]) ok(`problem_${code}` in texts.de, `missing: problem_${code}`);
 for (const key of ["stepsLabel", "stepRunning", "stepNever", "agoNow", "agoMin", "agoHour", "agoDay"]) ok(key in texts.de, `missing: ${key}`);
 for (const code of ["failed", "cancelled", "blocked", "untrusted", "startFailed", "busy"]) ok(`seqStopped_${code}` in texts.de, `missing: seqStopped_${code}`);
@@ -194,11 +195,6 @@ eq(model.pickTask(flat, "gone"), "a", "else the first");
 eq(model.pickTask([], "x"), "", "none");
 eq(model.pickTask([{ id: "p", problem: "noCommand" }, { id: "q", problem: "" }], ""), "q", "the first task that can run");
 eq(model.pickTask([{ id: "p", problem: "noCommand" }], ""), "p", "only tasks with problems: the first");
-eq(model.neighbour(flat, "a", 1), "d", "down");
-eq(model.neighbour(flat, "b", 1), "b", "the end stays");
-eq(model.neighbour(flat, "a", -1), "a", "the start stays");
-eq(model.neighbour(flat, "zzz", 1), "a", "unknown: the first");
-eq(model.neighbour([], "a", 1), "", "no tasks");
 
 eq(model.defaultValues([{ name: "a", default: "x" }, { name: "b" }]), { a: "x", b: "" }, "default values");
 eq(model.defaultValues([]), {}, "no fields, no values");

@@ -9,15 +9,6 @@ import (
 	"testing"
 )
 
-func readAll(t *testing.T, path string) string {
-	t.Helper()
-	data, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return string(data)
-}
-
 func TestCreateTask(t *testing.T) {
 	dir := t.TempDir()
 	made, err := CreateTask(dir, "hello", []byte("{\"title\":\"x\"}\r\n\r\n"))
@@ -134,74 +125,60 @@ func TestSameJSON(t *testing.T) {
 	}
 }
 
-func TestAddGroupsNewFile(t *testing.T) {
-	dir := t.TempDir()
-	added, undo, err := AddGroups(dir, []GroupDef{{Name: "Git", Color: "#8250a8"}, {Name: " Git / Commit ", Collapsed: true}})
-	if err != nil || len(added) != 2 || added[1] != "Git/Commit" {
-		t.Fatalf("added %v err %v", added, err)
-	}
-	got := readAll(t, filepath.Join(dir, ".tasks", "project.json"))
-	if !strings.Contains(got, `"name": "Git/Commit"`) || !strings.Contains(got, `"collapsed": true`) || !strings.HasSuffix(got, "}\n") {
-		t.Fatalf("project.json: %s", got)
-	}
-	if got := ListedGroups(dir); len(got) != 2 || got[0] != "Git" {
-		t.Fatalf("listed %v", got)
-	}
-	if err := undo(); err != nil {
+func TestReplaceAndDelete(t *testing.T) {
+	dir := projectWith(t, map[string]string{
+		"a":    `{"title":"A","command":["echo","a"]}`,
+		"b":    `{"title":"B","command":["echo","b"]}`,
+		"flow": `{"title":"Flow","steps":["a","b"]}`,
+	})
+	if err := ReplaceTask(dir, "a", []byte("{\"title\":\"A2\",\"command\":[\"echo\"]}\r\n")); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Stat(filepath.Join(dir, ".tasks", "project.json")); err == nil {
-		t.Fatal("undo left project.json")
+	got, _ := ReadTaskFile(dir, "a")
+	if string(got) != "{\"title\":\"A2\",\"command\":[\"echo\"]}\n" {
+		t.Fatalf("%q", got)
 	}
-}
-
-func TestAddGroupsKeepsTheFile(t *testing.T) {
-	dir := t.TempDir()
-	original := "{\r\n  \"name\": \"Mine\",\r\n  \"extra\": {\"keep\": [1, 2]},\r\n  \"color\": \"#112233\",\r\n  \"groups\": [{\"name\": \"Git\", \"color\": \"#445566\", \"note\": \"mine\"}]\r\n}\r\n"
-	path := filepath.Join(dir, ".tasks", "project.json")
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+	if err := ReplaceTask(dir, "missing", []byte(`{}`)); err == nil {
+		t.Error("a task that is not there was replaced")
+	}
+	if err := ReplaceTask(dir, "../a", []byte(`{}`)); err == nil {
+		t.Error("a bad id was accepted")
+	}
+	if err := ReplaceTask(dir, "a", []byte(`{`)); err == nil {
+		t.Error("invalid JSON was accepted")
+	}
+	entries, _ := os.ReadDir(filepath.Join(dir, ".tasks", "a"))
+	if len(entries) != 1 {
+		t.Fatalf("files: %v", entries)
+	}
+	if used := TasksUsing(dir, "a", "linux"); len(used) != 1 || used[0] != "flow" {
+		t.Fatalf("%v", used)
+	}
+	if used := TasksUsing(dir, "flow", "linux"); len(used) != 0 {
+		t.Fatalf("%v", used)
+	}
+	// a folder with another file is not deleted
+	if err := os.WriteFile(filepath.Join(dir, ".tasks", "b", "run.sh"), []byte("x"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(path, []byte(original), 0o644); err != nil {
+	err := DeleteTask(dir, "b")
+	ne, ok := AsNotEmpty(err)
+	if !ok || len(ne.Names) != 1 || ne.Names[0] != "run.sh" {
+		t.Fatalf("%v", err)
+	}
+	if !TaskExists(dir, "b") {
+		t.Fatal("the folder is gone")
+	}
+	if err := DeleteTask(dir, "flow"); err != nil {
 		t.Fatal(err)
 	}
-	// nothing new: the file is not touched
-	added, _, err := AddGroups(dir, []GroupDef{{Name: "Git", Color: "#000000"}})
-	if err != nil || len(added) != 0 || readAll(t, path) != original {
-		t.Fatalf("added %v err %v, file changed: %v", added, err, readAll(t, path) != original)
+	if TaskExists(dir, "flow") || !TaskExists(dir, "a") {
+		t.Fatal("wrong task deleted")
 	}
-	added, undo, err := AddGroups(dir, []GroupDef{{Name: "Git", Color: "#000000"}, {Name: "Go", Color: "#007c89"}})
-	if err != nil || len(added) != 1 || added[0] != "Go" {
-		t.Fatalf("added %v err %v", added, err)
+	if err := DeleteTask(dir, "flow"); err == nil {
+		t.Error("deleting a missing task worked")
 	}
-	got := readAll(t, path)
-	for _, want := range []string{`"name": "Mine"`, `"keep": [`, `"color": "#112233"`, `"note": "mine"`, `"color": "#445566"`, `"name": "Go"`} {
-		if !strings.Contains(got, want) {
-			t.Errorf("%q is missing in:\n%s", want, got)
-		}
-	}
-	if strings.Index(got, `"name": "Mine"`) > strings.Index(got, `"extra"`) || strings.Index(got, `"extra"`) > strings.Index(got, `"color"`) {
-		t.Errorf("the order of the keys changed:\n%s", got)
-	}
-	if strings.Contains(got, `"color": "#000000"`) {
-		t.Error("an existing group was changed")
-	}
-	if err := undo(); err != nil || readAll(t, path) != original {
-		t.Fatalf("undo: %v, same as before: %v", err, readAll(t, path) == original)
-	}
-}
-
-func TestAddGroupsBrokenFile(t *testing.T) {
-	for _, text := range []string{"{not json", "[1,2]", `{"groups": 5}`, `{} {}`} {
-		dir := t.TempDir()
-		path := filepath.Join(dir, ".tasks", "project.json")
-		_ = os.MkdirAll(filepath.Dir(path), 0o755)
-		_ = os.WriteFile(path, []byte(text), 0o644)
-		if _, _, err := AddGroups(dir, []GroupDef{{Name: "Go"}}); err == nil {
-			t.Errorf("%q was accepted", text)
-		}
-		if readAll(t, path) != text {
-			t.Errorf("%q was changed", text)
-		}
+	if err := DeleteTask(dir, ".."); err == nil {
+		t.Error("a bad id was accepted")
 	}
 }

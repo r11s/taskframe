@@ -2,8 +2,81 @@ package tasks
 
 import (
 	"path/filepath"
+	"reflect"
+	"runtime"
+	"strings"
 	"testing"
 )
+
+func TestOkCodes(t *testing.T) {
+	for _, tc := range []struct {
+		json    string
+		problem string
+		want    []int
+	}{
+		{`{"command":["x"]}`, "", []int{}},
+		{`{"command":["x"],"okCodes":[1,2,1,0]}`, "", []int{1, 2}},
+		{`{"command":["x"],"okCodes":[256]}`, "badOkCodes", nil},
+		{`{"command":["x"],"okCodes":[-1]}`, "badOkCodes", nil},
+		{`{"command":["x"],"okCodes":[1,2,3,4,5,6,7,8,9,10,11]}`, "badOkCodes", nil},
+		{`{"steps":["a"],"okCodes":[1]}`, "badSteps", nil},
+	} {
+		task, _, _ := parseTask("t", []byte(tc.json), "linux", "/p")
+		if task.Problem != tc.problem {
+			t.Errorf("%s: problem %q, want %q (%s)", tc.json, task.Problem, tc.problem, task.Detail)
+			continue
+		}
+		if tc.problem == "" && !reflect.DeepEqual(task.OkCodes, tc.want) {
+			t.Errorf("%s: okCodes %v, want %v", tc.json, task.OkCodes, tc.want)
+		}
+	}
+}
+
+func TestCheckEnv(t *testing.T) {
+	pairs, detail := checkEnv(map[string]string{"B_VAR": "2", "A_VAR": "x y"})
+	if detail != "" || !reflect.DeepEqual(pairs, []string{"A_VAR=x y", "B_VAR=2"}) {
+		t.Errorf("good: %v %q", pairs, detail)
+	}
+	if pairs, detail := checkEnv(nil); detail != "" || len(pairs) != 0 {
+		t.Errorf("none: %v %q", pairs, detail)
+	}
+	for what, env := range map[string]map[string]string{
+		"bad name":    {"A-B": "x"},
+		"digit first": {"1A": "x"},
+		"empty name":  {"": "x"},
+		"own prefix":  {"taskframe_project": "x"},
+		"newline":     {"A": "x\ny"},
+		"long":        {"A": strings.Repeat("x", 1001)},
+	} {
+		if _, detail := checkEnv(env); detail == "" {
+			t.Errorf("%s: accepted", what)
+		}
+	}
+	many := map[string]string{}
+	for i := 0; i < 21; i++ {
+		many["V"+string(rune('A'+i))] = "x"
+	}
+	if _, detail := checkEnv(many); detail == "" {
+		t.Error("too many")
+	}
+}
+
+func TestBadEnvIsAProblem(t *testing.T) {
+	project := t.TempDir()
+	write(t, filepath.Join(project, ".tasks", "bad", "task.json"), `{"command":["x"],"env":{"A B":"c"}}`)
+	found := false
+	for _, task := range Load(project, runtime.GOOS).Info.Tasks {
+		if task.ID == "bad" {
+			found = true
+			if task.Problem != "badEnv" || task.Detail == "" {
+				t.Errorf("bad env: %+v", task)
+			}
+		}
+	}
+	if !found {
+		t.Error("the task is listed")
+	}
+}
 
 func flowTasks(t *testing.T, defs map[string]string) map[string]Task {
 	t.Helper()

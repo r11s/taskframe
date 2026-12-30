@@ -1,4 +1,4 @@
-// reads.go: the two calls that read something for the form without running a task: the variables for the defaults of
+// formdata.go: the two calls that read something for the form without running a task: the variables for the defaults of
 // the fields, and the lists of choices that a command makes.
 
 package app

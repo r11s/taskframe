@@ -69,7 +69,7 @@ func ResolveChoices(fields []Field, read Reader) ([]Field, Bad) {
 		}
 		text, err := read(f.OptionsFrom)
 		if err != nil {
-			return nil, Bad{Err: "choicesFailed", Detail: f.Shown() + ": " + err.Error()}
+			return nil, Bad{Err: "choicesFailed", Detail: f.shown() + ": " + err.Error()}
 		}
 		out[i].Options = parseChoices(text)
 		if !contains(out[i].Options, out[i].Default) {

@@ -61,14 +61,6 @@ export function pickTask(tasks, wanted) {
   return first ? first.id : "";
 }
 
-// neighbour: the id of the task that an arrow key reaches (delta -1 or +1), the same one at the ends.
-export function neighbour(tasks, current, delta) {
-  if (!tasks.length) return "";
-  const at = tasks.findIndex(t => t.id === current);
-  if (at < 0) return tasks[0].id;
-  return tasks[Math.max(0, Math.min(tasks.length - 1, at + delta))].id;
-}
-
 // visualOrder: the tasks as the list shows them (by group), for the arrow keys.
 export const visualOrder = groups => groups.flatMap(g => g.tasks);
 
@@ -266,7 +258,7 @@ export function tcSteps(plan, item) {
 // tasks: [{ id, title, group, steps, problem }] as the window has them; chosen: Set of the ticked ids.
 
 // mkUsable: a task with a problem is not taken into a toolchain (the toolchain would not work).
-export const mkUsable = task => !task.problem;
+const mkUsable = task => !task.problem;
 
 // mkDefaultChosen: at first all tasks that work are ticked.
 export const mkDefaultChosen = tasks => new Set(tasks.filter(mkUsable).map(task => task.id));

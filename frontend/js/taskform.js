@@ -36,7 +36,7 @@ const pathList = value => (typeof value === "string" ? [value] : isStrings(value
 
 // fromObject makes the form from the parsed task.json. The answer is { form } or { error } (a text for the person)
 // when something in the file has a shape that the form can not show; then the JSON tab is the way.
-export function fromObject(obj) {
+function fromObject(obj) {
   if (obj === null || typeof obj !== "object" || Array.isArray(obj)) return { error: "the file is not an object" };
   const form = emptyForm();
   const extra = [];
