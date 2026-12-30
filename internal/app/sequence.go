@@ -137,12 +137,18 @@ func (s *Service) RunMany(project string, ids []string, values map[string]map[st
 		s.mu.Unlock()
 		return res
 	}
-	go s.follow(l.Info.Path, key, q, r, steps)
+	var flows []string // the flows that were asked for: they get the end of the whole sequence
+	for _, id := range ids {
+		if len(byID[id].Steps) > 0 {
+			flows = append(flows, id)
+		}
+	}
+	go s.follow(l.Info.Path, key, q, r, steps, flows)
 	return res
 }
 
 // follow waits for each step and starts the next one.
-func (s *Service) follow(project, key string, q *sequence, r *run, steps []step) {
+func (s *Service) follow(project, key string, q *sequence, r *run, steps []step, flows []string) {
 	began := time.Now()
 	end := seqDoneEvent{Project: project, Total: len(steps), Ran: 1}
 	for i := 0; ; i++ {
@@ -191,5 +197,23 @@ func (s *Service) follow(project, key string, q *sequence, r *run, steps []step)
 	}
 	s.mu.Unlock()
 	end.Ms = time.Since(began).Milliseconds()
+	for _, id := range flows {
+		s.noteRun(project, id, seqRun(end))
+	}
 	s.emit("seq:done", end)
+}
+
+// seqRun is how a sequence ended, as it is kept (the window works out the same from the event: seqStatus in
+// frontend/js/model.js).
+func seqRun(end seqDoneEvent) store.Run {
+	run := store.Run{Kind: "startFailed", Code: -1, Ms: end.Ms, At: time.Now().UnixMilli()}
+	switch end.Stopped {
+	case "":
+		run.Kind, run.Code = "done", 0
+	case "failed":
+		run.Kind, run.Code = "failed", end.Code
+	case "cancelled":
+		run.Kind = "cancelled"
+	}
+	return run
 }

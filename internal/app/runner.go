@@ -205,7 +205,9 @@ func (s *Service) pump(r *run, source *os.File, key string) {
 	s.mu.Unlock()
 	close(r.finished)
 	r.code = code
-	s.emit("task:done", doneEvent{Project: r.project, Run: r.id, Task: r.task, Code: code, Cancelled: r.cancelled.Load(), Ms: time.Since(began).Milliseconds()})
+	done := doneEvent{Project: r.project, Run: r.id, Task: r.task, Code: code, Cancelled: r.cancelled.Load(), Ms: time.Since(began).Milliseconds()}
+	s.noteRun(r.project, r.task, endRun(done))
+	s.emit("task:done", done)
 	close(r.ended)
 }
 
@@ -253,5 +255,26 @@ func (s *Service) stopAll() {
 	for _, r := range runs {
 		r.cancelled.Store(true)
 		proc.KillTree(r.cmd, true)
+	}
+}
+
+// endRun is how the task ended, as it is kept for the next start of the program (the window works out the same from the
+// event: endStatus in frontend/js/model.js).
+func endRun(done doneEvent) store.Run {
+	kind := "failed"
+	switch {
+	case done.Cancelled:
+		kind = "cancelled"
+	case done.Code == 0:
+		kind = "done"
+	}
+	return store.Run{Kind: kind, Code: done.Code, Ms: done.Ms, At: time.Now().UnixMilli()}
+}
+
+// noteRun keeps how a task or flow ended, so that the window can show "5 min ago" after the program was started anew.
+// A failure to write it is no failure of the task: the time is only not there the next time.
+func (s *Service) noteRun(project, task string, run store.Run) {
+	if s.mem != nil {
+		_ = s.mem.NoteRun(project, task, run)
 	}
 }

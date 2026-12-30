@@ -8,6 +8,7 @@ import (
 	"context"
 
 	"taskframe/internal/app"
+	"taskframe/internal/store"
 	"taskframe/internal/tasks"
 	"taskframe/internal/toolchain"
 )
@@ -22,6 +23,8 @@ func (t *TaskService) Version() string { return t.svc.Version() }
 func (t *TaskService) Project(path string) tasks.ProjectInfo { return t.svc.Project(path) }
 
 func (t *TaskService) Recent() []app.RecentEntry { return t.svc.Recent() }
+
+func (t *TaskService) LastRuns(project string) map[string]store.Run { return t.svc.LastRuns(project) }
 
 func (t *TaskService) Trust(project string) app.Result { return t.svc.Trust(project) }
 

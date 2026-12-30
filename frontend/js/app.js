@@ -6,7 +6,7 @@ import { renderEditorBody, renderEditorId } from "./editor.js";
 import { emptyForm, fromText, sameData, slugify, toObject, toText, uniqueId, validId } from "./taskform.js";
 import { language, t } from "./i18n.js";
 import { OutputBuffer } from "./output.js";
-import { agoParts, autoDue, mkDefaultChosen, mkIds, mkImplied, tcAddIds, tcCounts, tcDefaultChosen, tcText, tcToggle, formatStamp, defaultValues, fillVariables, hasVariables, endStatus, firstMissing, groupTasks, markOf, neighbourVisible, openGroups, pickTask, projectOfSearch, projectUrl, seqStatus, showCommand, visibleTasks, visualOrder } from "./model.js";
+import { agoParts, autoDue, mkDefaultChosen, mkIds, mkImplied, tcAddIds, tcCounts, tcDefaultChosen, tcText, tcToggle, formatStamp, defaultValues, fillVariables, hasVariables, endStatus, firstMissing, restoredStatus, groupTasks, markOf, neighbourVisible, openGroups, pickTask, projectOfSearch, projectUrl, seqStatus, showCommand, visibleTasks, visualOrder } from "./model.js";
 import { blockedText, fieldId, groupVars, MARKS, problemText, renderFields, renderList, renderMakeTasks, renderRecent, renderSteps, renderToolchainPlan, renderToolchains, setFieldsDisabled, setProjectColors, statusLine, updateSteps } from "./view.js";
 
 const $ = id => document.getElementById(id);
@@ -26,7 +26,8 @@ const state = {
   cancelling: false,
   edit: null,        // the task in the editor (see openEditor), or null
   startedAt: 0,
-  tasks: new Map(),  // id -> { out, live (OutputBuffers), status, values (the inputs), shown (the command as it ran) }
+  tasks: new Map(),  // id -> { out, live (OutputBuffers), status, values (the inputs), shown (the command as it ran), restored (the status is
+  // from an earlier start of the program: there is no output) }
   vars: {},          // the values of the variables for the defaults ({date} ...)
   choices: {},       // the lists that commands made: choiceKey -> { options, default, err }
   open: new Map(),   // group name -> open? (what the person chose, else project.json "collapsed")
@@ -56,7 +57,7 @@ const toolchain = {
 };
 
 const taskState = id => {
-  if (!state.tasks.has(id)) state.tasks.set(id, { out: new OutputBuffer(), live: null, status: null, values: null, shown: "", started: 0 });
+  if (!state.tasks.has(id)) state.tasks.set(id, { out: new OutputBuffer(), live: null, status: null, values: null, shown: "", started: 0, restored: false });
   return state.tasks.get(id);
 };
 
@@ -242,6 +243,25 @@ async function showStart() {
 }
 
 // load reads the project again. first: the window has just been opened.
+// How the tasks ended the last time the program ran (Go keeps it, not the output): the list and the status show "ended
+// 5 min ago" again, so that the person does not run a task only to see when it ran.
+async function restoreRuns(info) {
+  let runs;
+  try {
+    runs = await backend.lastRuns(info.path);
+  } catch {
+    return; // no time to show is no reason to stop
+  }
+  for (const task of info.tasks ?? []) {
+    const status = restoredStatus(runs?.[task.id]);
+    const s = taskState(task.id);
+    if (!status || s.status || s.live) continue;
+    s.status = status;
+    s.restored = true;
+    s.started = status.at - status.ms; // the head of the output says when that run began
+  }
+}
+
 async function load(first = false) {
   const info = await backend.project(state.path);
   if (info.err) {
@@ -266,6 +286,7 @@ async function load(first = false) {
   setProjectColors(info.color);
   showMessage(info.notice ? `${t("notice")}: ${info.notice}` : "");
   if (first) backend.attach(info.path, info.name);
+  if (first) await restoreRuns(info);
   if (!info.hasTasks) {
     setView("empty");
     return;
@@ -398,6 +419,7 @@ function outputText(task) {
     if (state.running !== step.id && s.status) {
       const line = statusLine(s.status, 0);
       parts.push(`${MARKS[markOf(s.status, false)] || "·"} ${line.text}`);
+      if (s.restored) parts.push(t("outputNotKept"));
     }
     parts.push("");
   }
@@ -477,7 +499,8 @@ function autoStart() {
   const task = selectedTask();
   if (!task?.auto || task.problem || task.blocked || state.busy || $("trust").open) return;
   if (firstMissing(fieldsOf(task), valuesOf(task))) return;
-  if (!autoDue(taskState(task.id).status)) return;
+  const s = taskState(task.id);
+  if (!autoDue(s.restored ? null : s.status)) return; // a status from before has no output: run again
   startTask(true);
 }
 
@@ -576,6 +599,7 @@ function onStarted(event) {
   state.startedAt = Date.now();
   s.live = new OutputBuffer();
   s.status = null;
+  s.restored = false;
   s.started = Date.now();
   s.shown = task ? showCommand(task.command, state.runValues[event.task]) : "";
   renderAll();
@@ -610,7 +634,11 @@ function onDone(event) {
 function onSeqDone(event) {
   if (!mine(event)) return;
   clearInterval(state.ticker);
-  if (state.runFlow) taskState(state.runFlow).status = seqStatus(event);
+  if (state.runFlow) {
+    const flow = taskState(state.runFlow);
+    flow.status = seqStatus(event);
+    flow.restored = false;
+  }
   const stoppedAt = event.stopped && !["failed", "cancelled"].includes(event.stopped);
   if (stoppedAt) showMessage(t("seqStopped_" + event.stopped, titleOf(event.task), event.detail));
   state.busy = false;
@@ -1128,6 +1156,7 @@ async function main() {
         const s = taskState(id);
         s.out.clear();
         s.status = null;
+        s.restored = false;
         s.shown = "";
         s.started = 0;
       }

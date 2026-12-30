@@ -191,6 +191,14 @@ eq(model.seqStatus({ stopped: "", ms: 7 }, 1), { kind: "done", code: 0, ms: 7, a
 eq(model.seqStatus({ stopped: "failed", code: 3, ms: 7 }, 1), { kind: "failed", code: 3, ms: 7, at: 1 }, "a flow that failed at a step");
 eq(model.seqStatus({ stopped: "cancelled", ms: 7 }, 1).kind, "cancelled", "a flow that was cancelled");
 eq(model.seqStatus({ stopped: "blocked", ms: 0 }, 1).kind, "startFailed", "a flow that could not go on");
+// The last run that Go kept (backend.lastRuns): used as it is, or not at all.
+eq(model.restoredStatus({ kind: "done", code: 0, ms: 5, at: 99 }), { kind: "done", code: 0, ms: 5, at: 99 }, "restored: done");
+eq(model.restoredStatus({ kind: "failed", code: 2, ms: 0, at: 1, extra: "x" }), { kind: "failed", code: 2, ms: 0, at: 1 }, "restored: only the known fields");
+for (const kind of ["cancelled", "startFailed"]) eq(model.restoredStatus({ kind, code: -1, ms: 1, at: 1 })?.kind, kind, "restored: " + kind);
+for (const bad of [null, undefined, "x", 5, {}, { kind: "running", code: 0, ms: 1, at: 1 }, { kind: "done", code: 0, ms: 1, at: 0 },
+  { kind: "done", code: 0, ms: -1, at: 1 }, { kind: "done", code: "0", ms: 1, at: 1 }, { kind: "done", code: 0, ms: NaN, at: 1 }, { kind: "done", ms: 1, at: 1 }]) {
+  eq(model.restoredStatus(bad), null, "restored: not usable: " + JSON.stringify(bad));
+}
 eq(model.agoParts(5000), ["agoNow"], "just now");
 eq(model.agoParts(-5000), ["agoNow"], "a clock that is a little ahead");
 eq(model.agoParts(5 * 60000 + 1), ["agoMin", 5], "minutes");

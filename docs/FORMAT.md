@@ -271,6 +271,8 @@ typed once, in the place where it belongs.
   last 5000 lines.
 - The program reads nothing from the keyboard: it gets an empty input. A program that asks questions does not fit here.
 - **Cancel** ends the program and everything it started.
+- How each task and flow ended the last time (when, how long, the exit code) is kept in `~/.taskframe/runs.json`, so the window shows
+  "ended 5 min ago" after the program was started anew too. The output is not kept.
 - One task runs at a time in a project; the buttons of the others wait. Projects are independent of each other.
 - Text that is not UTF-8 is read as code page 850 on Windows (the console of cmd) and as Latin-1 elsewhere.
   A PowerShell script writes UTF-8 after `[Console]::OutputEncoding = [Text.Encoding]::UTF8`.

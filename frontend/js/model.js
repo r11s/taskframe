@@ -103,6 +103,16 @@ export function seqStatus(end, now = Date.now()) {
   return { kind: "startFailed", code: -1, ms: end.ms, at: now };
 }
 
+// restoredStatus is the state of a task from what Go kept of its last run (backend.lastRuns): { kind, code, ms, at } like
+// endStatus. null if there is none or it cannot be used (the file may have been edited).
+export function restoredStatus(run) {
+  if (!run || typeof run !== "object") return null;
+  if (!["done", "failed", "cancelled", "startFailed"].includes(run.kind)) return null;
+  const { code, ms, at } = run;
+  if (!Number.isFinite(code) || !Number.isFinite(ms) || !Number.isFinite(at) || ms < 0 || at <= 0) return null;
+  return { kind: run.kind, code, ms, at };
+}
+
 // agoParts says how long ago something was, as the key of a text and a number: ["agoNow"], ["agoMin", 5], ["agoHour", 3],
 // ["agoDay", 2]. A time in the future (the clocks differ a little) is "now".
 export function agoParts(ms) {

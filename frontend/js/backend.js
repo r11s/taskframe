@@ -11,6 +11,9 @@ export const version = () => Call.ByName(service + "Version");
 export const project = path => Call.ByName(service + "Project", path);
 // The recent projects: [{ path, name, color }].
 export const recent = () => Call.ByName(service + "Recent");
+// How the tasks and flows of the project ended the last time, by id: { kind ("done", "failed", "cancelled", "startFailed"),
+// code, ms, at }. Go keeps it between two starts of the program (not the output).
+export const lastRuns = path => Call.ByName(service + "LastRuns", path);
 // This window shows the project (path "" for the start view): Go sets the title of the window.
 export const attach = (path, name) => Call.ByName(service + "Attach", path, name);
 // Shows a project in a window: { err, detail, navigate, focused, path }. navigate: this window shows it itself.

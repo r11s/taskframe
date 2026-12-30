@@ -56,6 +56,16 @@ type Result struct {
 	Detail string `json:"detail"`
 }
 
+// LastRuns tells how the tasks and flows of the project ended the last time (by id): { kind, code, ms, at }. The window
+// shows "ended 5 min ago" with it, also after the program was started anew.
+func (s *Service) LastRuns(project string) map[string]store.Run {
+	abs, err := filepath.Abs(project)
+	if err != nil || s.mem == nil {
+		return map[string]store.Run{}
+	}
+	return s.mem.Runs(abs)
+}
+
 // RecentEntry is a project of the list of recent projects.
 type RecentEntry struct {
 	Path  string `json:"path"`
