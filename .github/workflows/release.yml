@@ -1,0 +1,123 @@
+# Builds TaskFrame for Windows and Linux and puts the programs on the release of a tag.
+#
+# Start: push a tag (git tag -a v0.2.2 -m "TaskFrame 0.2.2" and git push origin v0.2.2), or by hand under
+# Actions -> release -> Run workflow, with the tag of a version that exists (for example v0.2.1).
+# The tag must match the version in cmd/taskframe/version.go. A release that exists keeps its text and gets the files;
+# else it is made, with the text of the version from CHANGELOG.md.
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag of the version, for example v0.2.1"
+        required: true
+
+permissions:
+  contents: write
+
+env:
+  TAG: ${{ inputs.tag || github.ref_name }}
+
+jobs:
+  meta:
+    # Is the tag the version that the program says it is?
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+      - id: v
+        run: |
+          version=$(sed -n 's/^const version = "\(.*\)"$/\1/p' cmd/taskframe/version.go)
+          echo "tag: $TAG, version in version.go: $version"
+          if [ "$TAG" != "v$version" ]; then
+            echo "The tag $TAG does not match the version $version in cmd/taskframe/version.go." >&2
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+  windows:
+    needs: meta
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Build
+        run: ./scripts/build-windows.ps1
+      - name: Pack
+        run: |
+          New-Item -ItemType Directory dist | Out-Null
+          Compress-Archive -Path taskframe.exe, LICENSE, README.md -DestinationPath "dist/taskframe-${{ needs.meta.outputs.version }}-windows-amd64.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: dist/*.zip
+          if-no-files-found: error
+
+  linux:
+    # Ubuntu 24.04: the program is for GTK 4 and WebKitGTK 6.0.
+    needs: meta
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Packages for the build
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential pkg-config libgtk-4-dev libwebkitgtk-6.0-dev
+      - name: Build
+        run: sh scripts/build-unix.sh
+      - name: Pack
+        run: |
+          mkdir dist
+          zip dist/taskframe-${{ needs.meta.outputs.version }}-linux-amd64.zip taskframe LICENSE README.md
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: dist/*.zip
+          if-no-files-found: error
+
+  publish:
+    needs: [meta, windows, linux]
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: ${{ needs.meta.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Checksums
+        run: |
+          cd dist
+          sha256sum *.zip | tee SHA256SUMS.txt
+      - name: Text of the release
+        run: |
+          # the part of CHANGELOG.md under "## <version>" (without the heading), links to files made absolute
+          awk -v v="$VERSION" '/^## /{ if (found) exit; if (index($0, "## " v) == 1) { found = 1; next } } found' CHANGELOG.md \
+            | sed "s#](docs/#](https://github.com/${GITHUB_REPOSITORY}/blob/${TAG}/docs/#g" > notes.md
+          test -s notes.md || { echo "CHANGELOG.md has no text for version $VERSION" >&2; exit 1; }
+      - name: Release
+        run: |
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            gh release upload "$TAG" dist/*.zip dist/SHA256SUMS.txt --clobber
+          else
+            gh release create "$TAG" dist/*.zip dist/SHA256SUMS.txt --title "TaskFrame $VERSION" --notes-file notes.md --verify-tag
+          fi
