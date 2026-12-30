@@ -25,12 +25,14 @@ jobs:
       - run: npm run test:browser
 
   linux:
-    # Without the program itself (it needs GTK and WebKitGTK): the model and the controller.
+    # Only the packages that do not use Wails: Wails needs GTK and WebKitGTK on Linux. The packages internal/app and
+    # cmd/taskframe are checked by the Windows job.
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
-      - run: go vet ./internal/...
-      - run: go test -race ./internal/...
+      - run: go vet ./internal/tasks ./internal/store ./internal/toolchain ./internal/proc
+      - run: go test -race ./internal/tasks ./internal/store ./internal/toolchain ./internal/proc
+      
