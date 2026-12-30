@@ -71,7 +71,8 @@ npm run test:browser
 | `internal/proc/` | starting and ending programs (no console window on Windows, ending a task with everything it started) |
 | `frontend/` | the page (`index.html`, `style.css`, `js/`), built into the program |
 | `frontend/js/model.js`, `color.js`, `output.js` | the logic of the page, without the page (tested with Node) |
-| `frontend/js/view.js`, `app.js` | builds the page, handles buttons and keys |
+| `frontend/js/view.js`, `editor.js`, `taskform.js` | builds the page (list, forms, dialogs) and the logic of the task form |
+| `frontend/js/app.js` | starts the window; the parts it wires: `ui.js` (element by id, message, question, texts of `index.html`), `state.js` (what the window knows), `data.js` and `run.js` (the talk with Go: variables, lists, runs, events), `render.js` and `lists.js` (drawing), `project.js`, `taskeditor.js`, `toolchains.js`, `keys.js` (what the person does) |
 | `frontend/js/backend.js` | the only file that knows Wails |
 | `.tasks/` | the tasks of TaskFrame itself |
 | `docs/` | `FORMAT.md` (the format of `.tasks`) and the pictures of this file |

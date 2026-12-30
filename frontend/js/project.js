@@ -1,0 +1,137 @@
+// project.js: which project the window shows: the start view, reading a project, selecting a task, opening and closing
+// groups, the list or the favorites, and opening another project.
+
+import * as backend from "./backend.js";
+import { refreshChoices, refreshUsage, refreshVars, restoreRuns } from "./data.js";
+import { t } from "./i18n.js";
+import { shownList } from "./lists.js";
+import { groupTasks, openGroups, pickTask, projectUrl, visibleTasks, visualOrder } from "./model.js";
+import { listEvents, renderAll } from "./render.js";
+import { autoStart } from "./run.js";
+import { recall, recallOpen, recallView, remember, saveOpen, saveView, state } from "./state.js";
+import { $, errorText, setView, showMessage } from "./ui.js";
+import { renderRecent, setProjectColors } from "./view.js";
+
+export async function showStart() {
+  state.path = "";
+  state.info = null;
+  document.title = t("appName");
+  $("head-name").textContent = t("appName");
+  $("head-path").textContent = "";
+  setProjectColors("#6b5b4b");
+  setView("start");
+  backend.attach("", "");
+  backend.version().then(v => { $("start-version").textContent = t("version", v); });
+  renderRecent($("recent"), await backend.recent(), openPath);
+}
+
+// load reads the project again. first: the window has just been opened.
+export async function load(first = false) {
+  const info = await backend.project(state.path);
+  if (info.err) {
+    state.info = null;
+    $("head-name").textContent = state.path.split(/[\\/]/).filter(Boolean).pop() || state.path;
+    $("head-path").textContent = state.path;
+    setView("error");
+    $("error-text").textContent = errorText(info.err, "");
+    return;
+  }
+  if (state.edit) { // the editor is open: the project is read again when it closes
+    state.info = info;
+    return;
+  }
+  const key = JSON.stringify(info);
+  if (!first && key === state.infoKey && document.body.dataset.view !== "error") return; // nothing changed
+  state.infoKey = key;
+  state.info = info;
+  document.title = info.name;
+  $("head-name").textContent = info.name;
+  $("head-path").textContent = info.path;
+  setProjectColors(info.color);
+  showMessage(info.notice ? `${t("notice")}: ${info.notice}` : "");
+  if (first) backend.attach(info.path, info.name);
+  if (first) {
+    await restoreRuns(info);
+    state.listView = recallView();
+  }
+  await refreshUsage();
+  if (!info.hasTasks) {
+    setView("empty");
+    return;
+  }
+  state.groups = groupTasks(info.tasks, info.groups);
+  if (state.savedOpen === null) state.savedOpen = recallOpen();
+  state.open = openGroups(state.groups, state.savedOpen);
+  // The task from before stays selected; a new choice is made among the tasks that are in sight.
+  const wanted = state.selected || recall();
+  const everything = visualOrder(state.groups);
+  const shown = shownList();
+  const inSight = visibleTasks(shown.groups, shown.open);
+  state.selected = pickTask(everything.some(task => task.id === wanted) || !inSight.length ? everything : inSight, wanted);
+  setView("tasks");
+  renderAll();
+  if (first) autoStart(); // the task from before may be one that shows something
+  refreshVars();
+  refreshChoices();
+}
+
+// The person picked "Favorites" or "All": the selected task stays if the list has it, else the first one is selected.
+function chooseListView(view) {
+  state.listView = view;
+  saveView();
+  const tasks = visualOrder(shownList().groups);
+  if (tasks.length && !tasks.some(task => task.id === state.selected)) {
+    select(tasks[0].id);
+  } else {
+    renderAll();
+  }
+  $("list").querySelector(`[data-view="${view}"]`)?.focus();
+}
+
+// Opens or closes a group. The choice is kept for the project in the window's storage.
+export function toggleGroup(name) {
+  state.savedOpen[name] = state.open.get(name) === false;
+  state.open = openGroups(state.groups, state.savedOpen);
+  saveOpen();
+  renderAll();
+  $("list").querySelector(`[data-group="${CSS.escape(name)}"]`)?.focus();
+}
+
+export function select(id) {
+  if (id === state.selected) return;
+  state.selected = id;
+  remember();
+  renderAll();
+  autoStart();
+  refreshVars();
+  refreshChoices();
+}
+
+// --- Opening projects ---
+
+async function handleOpen(result) {
+  if (result.cancelled || result.focused) return;
+  if (result.err) {
+    showMessage(errorText(result.err, result.detail));
+    return;
+  }
+  if (result.navigate) location.href = projectUrl(result.path);
+}
+
+const openPath = async path => handleOpen(await backend.openProject(path));
+export const chooseProject = async () => handleOpen(await backend.chooseProject());
+
+export function initProject() {
+  listEvents.select = select;
+  listEvents.toggleGroup = toggleGroup;
+  listEvents.chooseView = chooseListView;
+  $("open").addEventListener("click", chooseProject);
+  $("reload").addEventListener("click", () => load());
+  $("create-example").addEventListener("click", async () => {
+    const result = await backend.createExample(state.path);
+    showMessage(result.err && result.err !== "exists" ? errorText(result.err, result.detail) : "");
+    await load();
+  });
+  // The files may have changed while another program was in front.
+  window.addEventListener("focus", () => { if (state.path && !state.busy && !state.edit) { load(); refreshVars(); refreshChoices(); } });
+}

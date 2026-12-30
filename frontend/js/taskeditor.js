@@ -1,0 +1,236 @@
+// taskeditor.js: the editor of a task: the form and the JSON text, the check by Go while the person types, saving and
+// deleting. The page of the editor is built by editor.js.
+
+import * as backend from "./backend.js";
+import { renderEditorBody, renderEditorId } from "./editor.js";
+import { t } from "./i18n.js";
+import { load } from "./project.js";
+import { isFlow, remember, state, taskById, titleOf } from "./state.js";
+import { emptyForm, fromText, sameData, slugify, toObject, toText, uniqueId, validId } from "./taskform.js";
+import { $, askConfirm, errorText, setView, showMessage } from "./ui.js";
+import { problemText } from "./view.js";
+
+const editorText = () => (state.edit.tab === "json" ? state.edit.text : toText(state.edit.form));
+
+function editorObject() {
+  try { return JSON.parse(editorText()); } catch { return null; }
+}
+
+// The person changed something that is not yet saved? A new task counts as changed once it has a title or text.
+function editorDirty() {
+  const edit = state.edit;
+  const now = editorObject();
+  if (edit.isNew) return now !== null && !sameData(now, { title: "" });
+  if (now !== null && edit.original !== null) return !sameData(now, edit.original);
+  return editorText() !== edit.originalText;
+}
+
+// What is wrong that Go need not be asked: the name and the title, the text that is no JSON.
+function editorLocalProblem() {
+  const edit = state.edit;
+  if (edit.isNew) {
+    if (edit.id.trim() === "") return t("editNeedId");
+    if (!validId(edit.id)) return t("err_badId");
+    if (taskById(edit.id)) return t("err_exists");
+  }
+  if (edit.tab === "json") {
+    try { JSON.parse(edit.text); } catch (error) { return t("editJsonBad", error.message); }
+  } else if (edit.form.title.trim() === "") {
+    return t("editNeedTitle");
+  }
+  return "";
+}
+
+function setEditorStatus(text, cls) {
+  $("editor-status").textContent = text;
+  $("editor-status").className = cls;
+}
+
+function updateEditorButtons() {
+  const edit = state.edit;
+  $("editor-save").disabled = !(edit.check?.valid && !edit.checking && editorDirty() && !editorLocalProblem());
+  $("editor-delete").hidden = edit.isNew;
+}
+
+async function runEditorCheck() {
+  const edit = state.edit;
+  if (!edit) return;
+  const token = ++edit.token;
+  const local = editorLocalProblem();
+  if (local) {
+    edit.check = null;
+    edit.checking = false;
+    setEditorStatus(local, "bad");
+    updateEditorButtons();
+    return;
+  }
+  edit.checking = true;
+  setEditorStatus(t("editChecking"), "");
+  updateEditorButtons();
+  const result = await backend.checkTask(state.path, edit.id, editorText(), edit.isNew);
+  if (state.edit !== edit || token !== edit.token) return; // the person went on typing, or left
+  edit.checking = false;
+  edit.check = result.err ? null : result.check;
+  if (result.err) {
+    setEditorStatus(errorText(result.err, result.detail), "bad");
+  } else {
+    const c = result.check;
+    if (c.breaks?.length) setEditorStatus(t("editBreaks", c.breaks.join(", ")), "bad");
+    else if (!c.valid) setEditorStatus(problemText({ problem: c.problem, detail: c.detail }), "bad");
+    else if (c.warn === "noCommand") setEditorStatus(t("editWarnNoCommand"), "");
+    else setEditorStatus(c.command ? t("editOk", c.command) : t("editOkFlow"), "ok");
+  }
+  updateEditorButtons();
+}
+
+let checkTimer = 0;
+function scheduleEditorCheck() {
+  clearTimeout(checkTimer);
+  if (state.edit) state.edit.checking = true;
+  updateEditorButtons();
+  checkTimer = setTimeout(runEditorCheck, 250);
+}
+
+function editorChanged() {
+  const edit = state.edit;
+  if (edit.isNew && !edit.idTouched && edit.tab === "form") { // the name follows the title until the person writes one
+    edit.id = edit.form.title.trim() ? uniqueId(slugify(edit.form.title), new Set(state.info.tasks.map(task => task.id))) : "";
+    const field = $("ed-id");
+    if (field) field.value = edit.id;
+  }
+  scheduleEditorCheck();
+}
+
+function drawEditor() {
+  const edit = state.edit;
+  $("editor-title").textContent = t(edit.isNew ? "editHeadNew" : "editHeadOld") + (edit.isNew || !taskById(edit.id) ? "" : `: ${titleOf(edit.id)}`);
+  $("tab-form").setAttribute("aria-selected", String(edit.tab === "form"));
+  $("tab-json").setAttribute("aria-selected", String(edit.tab === "json"));
+  const env = {
+    groups: [...new Set(state.info.groups.map(group => group.name).filter(Boolean))],
+    tasks: state.info.tasks.filter(task => !isFlow(task) && task.id !== edit.id).map(task => ({ id: task.id, title: task.title })),
+    changed: editorChanged,
+    rebuild: selector => { drawEditor(); if (selector) $("editor-body").querySelector(selector)?.focus(); editorChanged(); },
+  };
+  renderEditorId($("editor-id"), edit, env);
+  renderEditorBody($("editor-body"), edit, env);
+}
+
+export async function openEditor(id) {
+  if (state.edit) return;
+  if (state.busy) {
+    showMessage(errorText("busy", ""));
+    return;
+  }
+  let form = emptyForm();
+  let text = "";
+  let tab = "form";
+  let note = "";
+  let original = null;
+  if (id) {
+    const source = await backend.taskSource(state.path, id);
+    if (source.err) {
+      showMessage(errorText(source.err, source.detail));
+      return;
+    }
+    text = source.text;
+    try { original = JSON.parse(text); } catch { original = null; }
+    const parsed = fromText(text);
+    if (parsed.error) {
+      tab = "json";
+      note = parsed.error;
+    } else {
+      form = parsed.form;
+      original = toObject(form); // the file as the form writes it: "no change" means the same as that
+    }
+  } else {
+    form.group = taskById(state.selected)?.group ?? "";
+  }
+  state.edit = { id: id ?? "", isNew: !id, tab, form, text, original, originalText: text, idTouched: false, token: 0, check: null, checking: false };
+  showMessage(note ? t("editFormCannot", note) : "");
+  setView("edit");
+  drawEditor();
+  $("editor-body").querySelector("input, textarea")?.focus();
+  runEditorCheck();
+}
+
+// closeEditor shows the tasks again (read anew: the file may have changed).
+async function closeEditor() {
+  clearTimeout(checkTimer);
+  state.edit = null;
+  state.infoKey = "";
+  await load();
+}
+
+// cancelEditor leaves the editor; with changes it asks first. true when it left.
+async function cancelEditor() {
+  if (!state.edit) return true;
+  if (editorDirty() && !(await askConfirm(t("editDiscardTitle"), t("editDiscardText"), t("editDiscard"), true))) return false;
+  showMessage("");
+  await closeEditor();
+  return true;
+}
+
+async function switchEditorTab(tab) {
+  const edit = state.edit;
+  if (!edit || edit.tab === tab) return;
+  if (tab === "json") {
+    const result = await backend.checkTask(state.path, edit.id || "x", editorText(), edit.isNew);
+    edit.text = result.check?.text || JSON.stringify(editorObject() ?? {}, null, 2) + "\n";
+    edit.tab = "json";
+  } else {
+    const parsed = fromText(edit.text);
+    if (parsed.error) {
+      setEditorStatus(t("editFormCannot", parsed.error), "bad");
+      return;
+    }
+    edit.form = parsed.form;
+    edit.tab = "form";
+    showMessage("");
+  }
+  drawEditor();
+  runEditorCheck();
+}
+
+export async function saveEditor() {
+  const edit = state.edit;
+  if (!edit || $("editor-save").disabled) return;
+  $("editor-save").disabled = true;
+  const result = await backend.saveTask(state.path, edit.id, editorText(), edit.isNew);
+  if (state.edit !== edit) return;
+  if (result.err) {
+    setEditorStatus(errorText(result.err, result.detail), "bad");
+    updateEditorButtons();
+    return;
+  }
+  state.selected = edit.id;
+  remember();
+  await closeEditor();
+  showMessage(t("editSaved"));
+}
+
+async function deleteFromEditor() {
+  const edit = state.edit;
+  if (!edit || edit.isNew) return;
+  if (!(await askConfirm(t("editDeleteTitle"), t("editDeleteText", titleOf(edit.id), edit.id), t("editDelete"), true))) return;
+  const result = await backend.deleteTask(state.path, edit.id);
+  if (state.edit !== edit) return;
+  if (result.err) {
+    setEditorStatus(errorText(result.err, result.detail), "bad");
+    return;
+  }
+  if (state.selected === edit.id) state.selected = "";
+  await closeEditor();
+  showMessage(t("editDeleted"));
+}
+
+export function initEditor() {
+  $("new-task").addEventListener("click", () => openEditor(null));
+  $("empty-new").addEventListener("click", () => openEditor(null));
+  $("edit-task").addEventListener("click", () => { if (state.selected) openEditor(state.selected); });
+  $("tab-form").addEventListener("click", () => switchEditorTab("form"));
+  $("tab-json").addEventListener("click", () => switchEditorTab("json"));
+  $("editor-save").addEventListener("click", saveEditor);
+  $("editor-cancel").addEventListener("click", cancelEditor);
+  $("editor-delete").addEventListener("click", deleteFromEditor);
+}

@@ -34,6 +34,37 @@ for (const file of readdirSync(js).filter(name => name.endsWith(".js"))) {
   const source = readFileSync(path.join(js, file), "utf8");
   for (const m of source.matchAll(/\bt\("([A-Za-z0-9_]+)"\s*[,)]/g)) used.add(m[1]);
 }
+// Every module imports what it uses from the others (a missing import only shows when that line runs).
+{
+  const files = readdirSync(js).filter(name => name.endsWith(".js") && name !== "backend.js");
+  const sources = new Map(files.map(file => [file, readFileSync(path.join(js, file), "utf8")]));
+  const offers = new Map();
+  for (const [file, source] of sources) {
+    for (const m of source.matchAll(/^export (?:async )?(?:function|const|let|class) ([\w$]+)/gm)) offers.set(m[1], [...(offers.get(m[1]) ?? []), file]);
+  }
+  const bare = source => source
+    .replace(/\/\*[\s\S]*?\*\//g, "")
+    .replace(/\/\/[^\n]*/g, "")
+    .replace(/"(?:\\.|[^"\\\n])*"/g, '""')
+    .replace(/'(?:\\.|[^'\\\n])*'/g, "''")
+    .replace(/`(?:\\.|[^`\\])*`/g, m => [...m.matchAll(/\$\{([^}]*)\}/g)].map(x => x[1]).join(" ; "));
+  for (const [file, source] of sources) {
+    const code = bare(source);
+    const imported = new Set([...source.matchAll(/^import \{([^}]*)\}/gm)].flatMap(m => m[1].split(",").map(x => x.trim().split(" as ").pop())));
+    for (const [name, where] of offers) {
+      if (where.includes(file) || imported.has(name)) continue;
+      const pattern = name === "$" ? "(?<![\\w$.])\\$\\(" : `(?<![\\w$.-])${name}(?![\\w$-])(?!\\s*:(?!:))`;
+      const used = new RegExp(pattern).test(code) || (name !== "$" && new RegExp(`\\.\\.\\.${name}\\b`).test(code));
+      // A parameter or a local variable of that name is not the import.
+      const local = new RegExp(`(?:\\b(?:const|let|var)\\s+(?:\\{[^}]*)?\\b${name}\\b|\\([^()]*\\b${name}\\b[^()]*\\)\\s*=>|(?<![\\w$.])${name}\\s*=>|\\bfunction\\s*\\w*\\([^)]*\\b${name}\\b)`).test(code);
+      ok(!used || local, `${file} uses ${name} (from ${where.join(", ")}) without importing it`);
+    }
+  }
+}
+
+// The texts that index.html asks for (data-i18n and data-i18n-title) exist too, and each key is asked for only once per element.
+const page = readFileSync(path.join(root, "frontend", "index.html"), "utf8");
+for (const m of page.matchAll(/\bdata-i18n(?:-title)?="([A-Za-z0-9_]+)"/g)) used.add(m[1]);
 ok(used.size > 20, "found the texts the code uses");
 for (const key of used) ok(key in texts.de, `t("${key}") is used but missing`);
 
@@ -479,12 +510,18 @@ eq(model.projectOfSearch(""), "", "no project");
   eq([...emitted].sort(), [...listened].sort(), "events: Go emits what the window listens to");
   eq([...emitted].sort(), ["seq:done", "task:done", "task:output", "task:started"], "the four events");
 
-  // What app.js uses of backend.js exists, and what backend.js offers is used (the exception is named here).
+  // What the window uses of backend.js exists, and what backend.js offers is used (the exception is named here).
   const exported = [...backend.matchAll(/^export const (\w+) =/gm)].map(m => m[1]);
-  const appSource = read("frontend", "js", "app.js");
-  const usedByApp = new Set([...appSource.matchAll(/\bbackend\.(\w+)/g)].map(m => m[1]));
-  for (const name of usedByApp) ok(exported.includes(name) || name === "js", `app.js uses backend.${name}, backend.js has no such export`);
-  eq(exported.filter(name => !usedByApp.has(name)), [], "backend.js exports nothing that app.js does not use");
+  const usedBy = new Map();
+  for (const file of readdirSync(js).filter(name => name.endsWith(".js") && name !== "backend.js")) {
+    const raw = read("frontend", "js", file);
+    const source = raw.split("\n").filter(line => !line.startsWith("import "))
+      .map(line => line.replace(/\s*\/\/.*$/, "")).join("\n");
+    for (const m of source.matchAll(/\bbackend\.(\w+)/g)) usedBy.set(m[1], file);
+    if (/\bbackend\./.test(source)) ok(/^import \* as backend from "\.\/backend\.js";$/m.test(raw), `${file} imports backend.js as "backend"`);
+  }
+  for (const [name, file] of usedBy) ok(exported.includes(name), `${file} uses backend.${name}, backend.js has no such export`);
+  eq(exported.filter(name => !usedBy.has(name)), [], "backend.js exports nothing that the window does not use");
 
   // The fields that the window reads from the events are in the Go types.
   const goRunner = read("internal", "app", "runner.go") + read("internal", "app", "sequence.go");

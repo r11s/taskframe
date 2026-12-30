@@ -14,31 +14,36 @@
       <span id="head-path"></span>
     </div>
     <div id="head-actions">
-      <button id="new-task" type="button" hidden></button>
-      <button id="add-toolchain" type="button" hidden></button>
-      <button id="reload" type="button" hidden>↻</button>
-      <button id="open" type="button"></button>
+      <button id="new-task" type="button" hidden data-i18n="newTask" data-i18n-title="newTaskTitle"></button>
+      <button id="add-toolchain" type="button" hidden data-i18n="addToolchain" data-i18n-title="addToolchainTitle"></button>
+      <button id="reload" type="button" hidden data-i18n-title="reload">↻</button>
+      <button id="open" type="button" data-i18n="openProject" data-i18n-title="openProjectTitle"></button>
     </div>
   </header>
   <div id="message" role="alert" hidden></div>
   <main id="work">
     <section id="view-start">
       <img id="logo" src="img/taskframe.png" alt="" width="96" height="96">
-      <h1 id="start-title"></h1>
-      <p id="start-hint"></p>
-      <h2 id="recent-title"></h2>
+      <h1 id="start-title" data-i18n="appName"></h1>
+      <p id="start-hint" data-i18n="startHint"></p>
+      <h2 id="recent-title" data-i18n="recentProjects"></h2>
       <ul id="recent"></ul>
       <p id="start-version"></p>
     </section>
     <section id="view-empty">
-      <h2 id="empty-title"></h2>
-      <p id="empty-text"></p>
-      <pre id="empty-example"></pre>
-      <p id="empty-more"></p>
+      <h2 id="empty-title" data-i18n="noTasksTitle"></h2>
+      <p id="empty-text" data-i18n="noTasksText"></p>
+      <pre id="empty-example">{
+  "title": "Test",
+  "group": "Check",
+  "command": ["go", "test", "./..."]
+}
+</pre>
+      <p id="empty-more" data-i18n="noTasksMore"></p>
       <div id="empty-buttons">
-        <button id="empty-new" type="button"></button>
-        <button id="empty-toolchain" type="button"></button>
-        <button id="create-example" type="button"></button>
+        <button id="empty-new" type="button" data-i18n="newTask" data-i18n-title="newTaskTitle"></button>
+        <button id="empty-toolchain" type="button" data-i18n="addToolchain" data-i18n-title="addToolchainTitle"></button>
+        <button id="create-example" type="button" data-i18n="createExample"></button>
       </div>
     </section>
     <section id="view-error">
@@ -53,7 +58,7 @@
             <span id="task-group"></span>
           </div>
           <p id="task-desc"></p>
-          <p id="task-cmd"><span id="task-cmd-label"></span> <code id="task-cmd-text"></code></p>
+          <p id="task-cmd"><span id="task-cmd-label" data-i18n="command"></span> <code id="task-cmd-text"></code></p>
           <p id="task-block" role="status" hidden></p>
         </header>
         <section id="flow" hidden>
@@ -63,10 +68,10 @@
         <p id="output-head" hidden></p>
         <pre id="output" tabindex="0"></pre>
         <footer id="task-foot">
-          <button id="start" type="button"></button>
-          <button id="cancel" type="button"></button>
-          <button id="clear" type="button"></button>
-          <button id="edit-task" type="button"></button>
+          <button id="start" type="button" data-i18n="start"></button>
+          <button id="cancel" type="button" data-i18n="cancel"></button>
+          <button id="clear" type="button" data-i18n="clearOutput"></button>
+          <button id="edit-task" type="button" data-i18n="editTask" data-i18n-title="editTaskTitle"></button>
           <span id="status" role="status"></span>
         </footer>
       </article>
@@ -75,28 +80,28 @@
       <header id="editor-head">
         <h2 id="editor-title"></h2>
         <div id="editor-tabs" role="tablist">
-          <button id="tab-form" type="button" role="tab"></button>
-          <button id="tab-json" type="button" role="tab"></button>
+          <button id="tab-form" type="button" role="tab" data-i18n="editTabForm"></button>
+          <button id="tab-json" type="button" role="tab" data-i18n="editTabJson"></button>
         </div>
       </header>
       <div id="editor-id"></div>
       <div id="editor-body"></div>
       <footer id="editor-foot">
-        <button id="editor-save" type="button"></button>
-        <button id="editor-cancel" type="button"></button>
-        <button id="editor-delete" type="button"></button>
+        <button id="editor-save" type="button" data-i18n="editSave"></button>
+        <button id="editor-cancel" type="button" data-i18n="cancel"></button>
+        <button id="editor-delete" type="button" data-i18n="editDelete"></button>
         <span id="editor-status" role="status"></span>
       </footer>
     </section>
   </main>
   <dialog id="trust">
-    <h2 id="trust-title"></h2>
+    <h2 id="trust-title" data-i18n="trustTitle"></h2>
     <p id="trust-why"></p>
     <p id="trust-command"></p>
-    <p id="trust-text"></p>
+    <p id="trust-text" data-i18n="trustText"></p>
     <div id="trust-buttons">
-      <button id="trust-cancel" type="button"></button>
-      <button id="trust-allow" type="button"></button>
+      <button id="trust-cancel" type="button" data-i18n="cancel"></button>
+      <button id="trust-allow" type="button" data-i18n="trustAllow"></button>
     </div>
   </dialog>
   <dialog id="ask">
@@ -108,47 +113,47 @@
     </div>
   </dialog>
   <dialog id="tc">
-    <h2 id="tc-title"></h2>
-    <p id="tc-intro"></p>
+    <h2 id="tc-title" data-i18n="tcTitle"></h2>
+    <p id="tc-intro" data-i18n="tcIntro"></p>
     <div id="tc-list" role="radiogroup"></div>
     <p id="tc-desc"></p>
     <div id="tc-manage">
-      <button id="tc-make" type="button"></button>
-      <button id="tc-rename" type="button" hidden></button>
-      <button id="tc-delete" type="button" hidden></button>
+      <button id="tc-make" type="button" data-i18n="tcMake" data-i18n-title="tcMakeTitle"></button>
+      <button id="tc-rename" type="button" hidden data-i18n="tcRename"></button>
+      <button id="tc-delete" type="button" hidden data-i18n="tcDelete"></button>
     </div>
     <div id="tc-tools">
-      <button id="tc-all" type="button"></button>
-      <button id="tc-none" type="button"></button>
+      <button id="tc-all" type="button" data-i18n="tcAll"></button>
+      <button id="tc-none" type="button" data-i18n="tcNoneTicked"></button>
     </div>
     <div id="tc-plan"></div>
     <p id="tc-summary" role="status"></p>
-    <p id="tc-note"></p>
+    <p id="tc-note" data-i18n="tcNote"></p>
     <div id="tc-buttons">
-      <button id="tc-cancel" type="button"></button>
-      <button id="tc-add" type="button"></button>
+      <button id="tc-cancel" type="button" data-i18n="cancel"></button>
+      <button id="tc-add" type="button" data-i18n="tcAdd"></button>
     </div>
   </dialog>
   <dialog id="tcmake">
     <h2 id="tcm-title"></h2>
-    <p id="tcm-intro"></p>
-    <div class="tcm-row"><label id="tcm-name-en-label" for="tcm-name-en"></label><input id="tcm-name-en" type="text" maxlength="80" spellcheck="false"></div>
-    <div class="tcm-row"><label id="tcm-name-de-label" for="tcm-name-de"></label><input id="tcm-name-de" type="text" maxlength="80" spellcheck="false"></div>
-    <div class="tcm-row"><label id="tcm-desc-en-label" for="tcm-desc-en"></label><input id="tcm-desc-en" type="text" maxlength="400" spellcheck="false"></div>
-    <div class="tcm-row"><label id="tcm-desc-de-label" for="tcm-desc-de"></label><input id="tcm-desc-de" type="text" maxlength="400" spellcheck="false"></div>
-    <div class="tcm-row" id="tcm-id-row"><label id="tcm-id-label" for="tcm-id"></label><input id="tcm-id" type="text" maxlength="64" spellcheck="false"></div>
-    <p id="tcm-id-hint"></p>
+    <p id="tcm-intro" data-i18n="tcmIntro"></p>
+    <div class="tcm-row"><label id="tcm-name-en-label" for="tcm-name-en" data-i18n="tcmNameEn"></label><input id="tcm-name-en" type="text" maxlength="80" spellcheck="false"></div>
+    <div class="tcm-row"><label id="tcm-name-de-label" for="tcm-name-de" data-i18n="tcmNameDe"></label><input id="tcm-name-de" type="text" maxlength="80" spellcheck="false"></div>
+    <div class="tcm-row"><label id="tcm-desc-en-label" for="tcm-desc-en" data-i18n="tcmDescEn"></label><input id="tcm-desc-en" type="text" maxlength="400" spellcheck="false"></div>
+    <div class="tcm-row"><label id="tcm-desc-de-label" for="tcm-desc-de" data-i18n="tcmDescDe"></label><input id="tcm-desc-de" type="text" maxlength="400" spellcheck="false"></div>
+    <div class="tcm-row" id="tcm-id-row"><label id="tcm-id-label" for="tcm-id" data-i18n="tcmId"></label><input id="tcm-id" type="text" maxlength="64" spellcheck="false"></div>
+    <p id="tcm-id-hint" data-i18n="tcmIdHint"></p>
     <div id="tcm-tasks-box">
-      <p id="tcm-tasks-help"></p>
+      <p id="tcm-tasks-help" data-i18n="tcmTasksHelp"></p>
       <div id="tcm-tools">
-        <button id="tcm-all" type="button"></button>
-        <button id="tcm-none" type="button"></button>
+        <button id="tcm-all" type="button" data-i18n="tcmAll"></button>
+        <button id="tcm-none" type="button" data-i18n="tcNoneTicked"></button>
       </div>
       <div id="tcm-tasks"></div>
     </div>
     <p id="tcm-status" role="status"></p>
     <div id="tcm-buttons">
-      <button id="tcm-cancel" type="button"></button>
+      <button id="tcm-cancel" type="button" data-i18n="cancel"></button>
       <button id="tcm-ok" type="button"></button>
     </div>
   </dialog>
