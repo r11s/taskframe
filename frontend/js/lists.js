@@ -23,5 +23,5 @@ export function shownList() {
 // The group of the selected task gives the colors of its form.
 export function groupOf(task) {
   const group = state.groups.find(g => g.tasks.some(x => x.id === task.id));
-  return group && group.color ? group.color : state.info.color;
+  return group?.color ? group.color : state.info.color;
 }

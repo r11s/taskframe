@@ -17,6 +17,7 @@ function statuses() {
 // What the list tells when the person clicks in it; project.js says what happens then (this file draws only).
 export const listEvents = { select: () => {}, toggleGroup: () => {}, chooseView: () => {} };
 
+// renderAll draws the list and the selected task again (the list: groups, marks, favorites).
 export function renderAll() {
   if (!state.info?.hasTasks) return;
   const shown = shownList();
@@ -29,6 +30,7 @@ export function renderAll() {
   renderTask();
 }
 
+// renderTask draws the selected task: head, command, inputs or steps, output and status.
 export function renderTask() {
   const task = selectedTask();
   const form = $("task");
@@ -103,8 +105,14 @@ export function updateFlow() {
     if (running) return { mark, text: t("stepRunning") };
     if (!status) return { mark, text: t("stepNever") };
     const line = statusLine(status, 0);
-    return { mark, text: `${line.text} · ${agoText(status.at)}` };
+    return { mark, text: withAgo(line.text, status.at) };
   });
+}
+
+// withAgo: the text of a status and how long ago it was, "failed (1) · 5 min ago".
+function withAgo(text, at) {
+  const ago = agoText(at);
+  return `${text} · ${ago}`;
 }
 
 // The output of a task as the shell would show it: the command, what it wrote, and how it ended. A flow shows this
@@ -112,23 +120,26 @@ export function updateFlow() {
 function outputText(task) {
   const parts = [];
   for (const step of planOf(task)) {
-    const s = taskState(step.id);
-    const buffer = s.live ?? s.out;
-    if (buffer.empty && !s.status && state.running !== step.id) continue; // has not run
-    parts.push(`$ ${s.shown || step.command}`);
+    const taskData = taskState(step.id);
+    const buffer = taskData.live ?? taskData.out;
+    if (buffer.empty && !taskData.status && state.running !== step.id) continue; // has not run
+    const shown = taskData.shown || step.command;
+    parts.push(`$ ${shown}`);
     if (buffer.dropped) parts.push(t("outputCut", buffer.dropped));
     const text = buffer.text().replace(/\n$/, "");
     if (text) parts.push(text);
-    if (state.running !== step.id && s.status) {
-      const line = statusLine(s.status, 0);
-      parts.push(`${MARKS[markOf(s.status, false)] || "·"} ${line.text}`);
-      if (s.restored) parts.push(t("outputNotKept"));
+    if (state.running !== step.id && taskData.status) {
+      const line = statusLine(taskData.status, 0);
+      const mark = MARKS[markOf(taskData.status, false)] || "·";
+      parts.push(`${mark} ${line.text}`);
+      if (taskData.restored) parts.push(t("outputNotKept"));
     }
     parts.push("");
   }
   return parts.join("\n").replace(/\n+$/, "\n");
 }
 
+// renderOutput writes the output of the selected task into the page and keeps it at the end while it grows.
 function renderOutput() {
   const task = selectedTask();
   if (!task) return;
@@ -150,17 +161,18 @@ function renderOutput() {
   if (stick || planOf(task).some(step => taskState(step.id).live)) output.scrollTop = output.scrollHeight;
 }
 
+// renderStatus shows how the selected task stands: running, how it ended and how long ago, or the step of a flow.
 export function renderStatus() {
   const task = selectedTask();
   if (!task) return;
-  const s = taskState(task.id);
-  let status = s.status;
+  const taskData = taskState(task.id);
+  let status = taskData.status;
   const flowRuns = state.busy && state.runFlow === task.id;
   if (state.running === task.id || flowRuns) status = { kind: state.cancelling ? "cancelling" : "running" };
   let line = statusLine(status, Date.now() - state.startedAt);
   if (flowRuns && !state.cancelling) line = { text: t("seqRunning", state.seqIndex, state.seqTotal, titleOf(state.running)), cls: "" };
   else if (state.busy && state.running !== task.id && state.seqTotal > 1) line = { text: t("statusSeq", state.seqIndex, state.seqTotal), cls: "" };
-  else if (status?.at) line = { ...line, text: `${line.text} · ${agoText(status.at)}` };
+  else if (status?.at) line = { ...line, text: withAgo(line.text, status.at) };
   const node = $("status");
   node.textContent = line.text;
   node.className = line.cls;

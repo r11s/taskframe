@@ -2,7 +2,7 @@
 // tasks of the project, change its name, delete it.
 
 import * as backend from "./backend.js";
-import { language, t, texts } from "./i18n.js";
+import { language, t } from "./i18n.js";
 import { mkDefaultChosen, mkIds, mkImplied, tcAddIds, tcCounts, tcDefaultChosen, tcText, tcToggle } from "./model.js";
 import { load } from "./project.js";
 import { state } from "./state.js";
@@ -30,6 +30,7 @@ const toolchain = {
 
 // --- Toolchains ---
 
+// showToolchain draws the dialog of the toolchains: the list, the text of the chosen one, its tasks and how many it would add.
 function showToolchain() {
   const { list, selected, plan, chosen } = toolchain;
   renderToolchains($("tc-list"), list, selected, language, pickToolchain);
@@ -52,7 +53,9 @@ function showToolchain() {
   });
   const counts = tcCounts(plan, chosen);
   $("tc-summary").textContent = counts.add > 1 ? t("tcSummary", counts.add) : counts.add === 1 ? t("tcSummaryOne") : t("tcSummaryNothing");
-  if (counts.same + counts.different > 0) $("tc-summary").textContent += " " + t("tcExisting", counts.same + counts.different, counts.different);
+  const existing = counts.same + counts.different;
+  const existingText = t("tcExisting", existing, counts.different);
+  if (existing > 0) $("tc-summary").textContent += ` ${existingText}`;
   $("tc-add").disabled = counts.add === 0;
 }
 
@@ -61,6 +64,7 @@ function toolchainError(code, detail) {
   $("tc-summary").className = "failed";
 }
 
+// pickToolchain chooses a toolchain and asks Go for its plan (the tasks it would add); the newest choice wins.
 async function pickToolchain(id) {
   const token = ++toolchain.token;
   toolchain.selected = id;
@@ -78,6 +82,7 @@ async function pickToolchain(id) {
   showToolchain();
 }
 
+// openToolchains opens the dialog and chooses the first toolchain that works.
 async function openToolchains() {
   const dialog = $("tc");
   if (dialog.open) return;
@@ -97,6 +102,7 @@ async function openToolchains() {
   await pickToolchain(first.id);
 }
 
+// addToolchain adds the ticked tasks of the chosen toolchain to the project and reads the project again.
 export async function addToolchain() {
   const { plan, selected, chosen } = toolchain;
   if (!plan) return;
@@ -134,6 +140,7 @@ function makeProblem() {
   return "";
 }
 
+// showMake draws the dialog of an own toolchain: the tasks to put in, the id, and what is wrong or how many tasks.
 function showMake() {
   const tasks = state.info.tasks;
   let count = "";
@@ -153,6 +160,7 @@ function showMake() {
   else makeStatus(count);
 }
 
+// openMake opens the dialog to make a new own toolchain (mode "make") or to rename one (mode "rename").
 async function openMake(mode) {
   const dialog = $("tcmake");
   if (dialog.open) return;
@@ -160,7 +168,7 @@ async function openMake(mode) {
   make.idTouched = false;
   make.touched = false;
   make.chosen = mkDefaultChosen(state.info.tasks);
-  for (const f of makeFields) $("tcm-" + f).value = "";
+  for (const field of makeFields) $(`tcm-${field}`).value = "";
   const renaming = mode === "rename";
   $("tcm-title").textContent = t(renaming ? "tcmTitleRename" : "tcmTitleMake");
   $("tcm-ok").textContent = t(renaming ? "tcmOkRename" : "tcmOkMake");
@@ -192,13 +200,14 @@ async function openMake(mode) {
   $("tcm-name-en").select();
 }
 
+// confirmMake sends the new or renamed toolchain to Go and shows the list again.
 async function confirmMake() {
   const problem = makeProblem();
   if (problem) {
     makeStatus(problem, true);
     return;
   }
-  const [nameEn, nameDe, descEn, descDe] = ["name-en", "name-de", "desc-en", "desc-de"].map(f => $("tcm-" + f).value.trim());
+  const [nameEn, nameDe, descEn, descDe] = ["name-en", "name-de", "desc-en", "desc-de"].map(f => $(`tcm-${f}`).value.trim());
   $("tcm-ok").disabled = true;
   if (make.mode === "rename") {
     const result = await backend.renameToolchain(make.id, nameDe, nameEn, descDe, descEn);
@@ -221,10 +230,12 @@ async function confirmMake() {
   $("tcmake").close();
   toolchain.list = (await backend.toolchains()) ?? [];
   await pickToolchain(result.id);
-  const note = result.extra?.length ? " " + t("tcmExtra", result.extra.join(", ")) : "";
+  const extraText = result.extra?.length ? t("tcmExtra", result.extra.join(", ")) : "";
+  const note = extraText ? ` ${extraText}` : "";
   $("tc-summary").textContent = t("tcmMade", result.tasks.length) + note;
 }
 
+// deleteOwnToolchain asks first, then deletes the chosen toolchain of the person.
 async function deleteOwnToolchain() {
   const current = toolchain.list.find(tc => tc.id === toolchain.selected && tc.source === "own");
   if (!current) return;
@@ -245,6 +256,7 @@ async function deleteOwnToolchain() {
   }
 }
 
+// initToolchains connects the buttons of both dialogs.
 export function initToolchains() {
   $("add-toolchain").addEventListener("click", openToolchains);
   $("empty-toolchain").addEventListener("click", openToolchains);
@@ -269,5 +281,5 @@ export function initToolchains() {
     showMake();
   });
   $("tcm-id").addEventListener("input", () => { make.id = $("tcm-id").value.trim(); make.idTouched = true; make.touched = true; showMake(); });
-  for (const f of ["name-de", "desc-en", "desc-de"]) $("tcm-" + f).addEventListener("input", showMake);
+  for (const field of ["name-de", "desc-en", "desc-de"]) $(`tcm-${field}`).addEventListener("input", showMake);
 }

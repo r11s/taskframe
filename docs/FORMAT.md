@@ -363,8 +363,13 @@ A task runs programs, and a project folder can come from anywhere. So TaskFrame 
 tasks of a project, and again whenever something in `.tasks` changed (a new or changed file, also a script). The answer
 is kept in `~/.taskframe/trusted.json` as a fingerprint of the folder `.tasks`.
 
-The permission covers the files in `.tasks`. A script there that calls another file in the project (for example
-`scripts/build-windows.ps1`) is not checked beyond that.
+The permission covers the files in `.tasks`, each one completely. A script there that calls another file in the
+project (for example `scripts/build-windows.ps1`) is not checked beyond that.
+
+Links are not followed: `.tasks` itself, a folder of a task, `task.json` and `project.json` must be plain folders and
+files. A link there is shown as a problem (or, for `.tasks`, as a notice) and nothing is read through it; the fingerprint
+covers the name and the target of the link, so a new link asks again. Otherwise the command of a task could change
+without a question by changing the file that the link points at, outside of `.tasks`.
 
 TaskFrame never keeps passwords or other secrets. A task that needs one uses a field with `"secret": true`
 (see "Secrets"): the value goes to the program through the environment and is forgotten after the start.

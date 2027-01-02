@@ -4,9 +4,14 @@
   "group": "Check",
   "order": 0,
   "steps": [
+    "test-rules",
+    "biome-lint",
+    "check-rules",
+    "check-syntax",
+    "check-gofmt",
     "vet",
-    "test",
     "npm-test",
+    "test",
     "npm-test-browser"
   ],
   "when": {

@@ -48,8 +48,21 @@ The tests:
 ```
 go vet ./...
 go test ./...
-npm test          # the logic of the page and the contract with Go, needs only Node
+npm install       # once: the Markdown reader of the syntax check (marked) and Playwright
+npm test          # the logic of the page, the rule checker, the syntax check and the gofmt check, needs only Node
 ```
+
+The checks of the files (they only read and change nothing; the task "Check everything" runs all of them in order):
+
+```
+node tools/check-rules.mjs     # the rules of docs/dev/rules/ for frontend/js (tools/rules-baseline.json: the numbers can only go down)
+node tools/check-syntax.mjs    # the syntax of HTML, CSS, Markdown, JSON and SVG, and the links in them
+node tools/check-gofmt.mjs     # the Go files are formatted like gofmt wants (needs Go)
+biome lint frontend/js         # Biome 2.6.12 as a program on the PATH, with biome.json
+```
+
+The task "Go vulnerabilities" (`govulncheck`) asks the database of the Go team for known faults; it needs the network, so
+run it by hand before a release.
 
 The window itself can be tested in a real browser (Chromium) with Playwright, which is not needed for anything else.
 Wails is replaced by a small stand-in, so no build is needed:
@@ -76,9 +89,9 @@ npm run test:browser
 | `frontend/js/app.js` | starts the window; the parts it wires: `ui.js` (element by id, message, question, texts of `index.html`), `state.js` (what the window knows), `data.js` and `run.js` (the talk with Go: variables, lists, runs, events), `render.js` and `lists.js` (drawing), `project.js`, `taskeditor.js`, `toolchains.js`, `keys.js` (what the person does) |
 | `frontend/js/backend.js` | the only file that knows Wails |
 | `.tasks/` | the tasks of TaskFrame itself |
-| `docs/` | `FORMAT.md` (the format of `.tasks`), `RELEASING.md` (how a version goes onto GitHub) and the pictures of this file |
+| `docs/` | `FORMAT.md` (the format of `.tasks`), `RELEASING.md` (how a version goes onto GitHub), `dev/rules/` (the rules of the code and their checks) and the pictures of this file |
 | `scripts/` | the build scripts for Windows and Linux |
-| `tools/` | the test of the page logic (`npm test`), the tests of the window in a browser (`tools/browser/`, `npm run test:browser`) and the tool that makes the icon resource |
+| `tools/` | the test of the page logic (`npm test`), the checkers of the rules, the syntax and the Go formatting (`check-*.mjs`, with their tests), the tests of the window in a browser (`tools/browser/`, `npm run test:browser`) and the tool that makes the icon resource |
 | `icon/` | the icon of the program |
 
 The rules: the model files know no window and no process; the view only builds elements and sets text; the

@@ -20,6 +20,7 @@ export const emptyField = () => ({
   extra: [], // [[key, value]] of the keys of this field that the form does not know
 });
 
+// emptyForm: the form of a new task, every field at its start value.
 export function emptyForm() {
   return {
     title: "", description: "", group: "", order: "0", auto: false,
@@ -77,10 +78,10 @@ function fromObject(obj) {
         break;
       case "when": {
         if (value === null || typeof value !== "object" || Array.isArray(value)) return { error: '"when" is not an object' };
-        for (const [k, v] of Object.entries(value)) {
-          const list = pathList(v);
-          if ((k !== "exists" && k !== "missing") || !list) return { error: `"when": ${k} is not understood` };
-          form[k] = [...list];
+        for (const [key, paths] of Object.entries(value)) {
+          const list = pathList(paths);
+          if ((key !== "exists" && key !== "missing") || !list) return { error: `"when": ${key} is not understood` };
+          form[key] = [...list];
         }
         break;
       }
@@ -92,9 +93,9 @@ function fromObject(obj) {
       }
       case "env":
         if (value === null || typeof value !== "object" || Array.isArray(value)) return { error: '"env" is not an object' };
-        for (const [name, v] of Object.entries(value)) {
-          if (typeof v !== "string") return { error: `"env": the value of ${name} is not a text` };
-          form.env.push({ name, value: v });
+        for (const [name, entry] of Object.entries(value)) {
+          if (typeof entry !== "string") return { error: `"env": the value of ${name} is not a text` };
+          form.env.push({ name, value: entry });
         }
         break;
       case "okCodes":
@@ -122,23 +123,24 @@ function fieldsFromValue(value) {
   if (!Array.isArray(value)) return { error: '"fields" is not a list' };
   const fields = [];
   for (const [i, item] of value.entries()) {
-    const where = `field ${i + 1}`;
+    const number = i + 1;
+    const where = `field ${number}`;
     if (item === null || typeof item !== "object" || Array.isArray(item)) return { error: `${where} is not an object` };
     const field = emptyField();
     field.hadType = "type" in item;
-    for (const [key, v] of Object.entries(item)) {
+    for (const [key, entry] of Object.entries(item)) {
       if (FIELD_TEXTS.includes(key)) {
-        if (typeof v !== "string") return { error: `${where}: "${key}" is not a text` };
-        field[key] = v;
+        if (typeof entry !== "string") return { error: `${where}: "${key}" is not a text` };
+        field[key] = entry;
       } else if (key === "required" || key === "secret") {
-        if (typeof v !== "boolean") return { error: `${where}: "${key}" is not true or false` };
-        field[key] = v;
+        if (typeof entry !== "boolean") return { error: `${where}: "${key}" is not true or false` };
+        field[key] = entry;
       } else if (key === "options" || key === "optionsFrom") {
-        if (!isStrings(v)) return { error: `${where}: "${key}" is not a list of texts` };
-        field[key] = v.length ? [...v] : [""];
-        if (key === "optionsFrom" && v.length) field.source = "command";
+        if (!isStrings(entry)) return { error: `${where}: "${key}" is not a list of texts` };
+        field[key] = entry.length ? [...entry] : [""];
+        if (key === "optionsFrom" && entry.length) field.source = "command";
       } else {
-        field.extra.push([key, v]);
+        field.extra.push([key, entry]);
       }
     }
     if (field.type === "") field.type = "text";
@@ -149,30 +151,30 @@ function fieldsFromValue(value) {
 }
 
 // fieldToObject makes the object of one field for task.json (what does not apply to its type is left out).
-function fieldToObject(f) {
+function fieldToObject(field) {
   const out = {};
   const put = (key, value) => { if (value !== "" && value !== undefined) out[key] = value; };
-  put("name", f.name);
-  put("label", f.label);
-  if (f.type !== "text" || f.hadType) out.type = f.type;
-  if (!f.secret || f.type !== "text") put("default", f.default); // a secret has no default: it would be written into the file
-  if (f.type === "text") {
-    put("placeholder", f.placeholder);
-    if (f.required) out.required = true;
-    if (f.secret) out.secret = true;
-    if (f.pattern !== "") out.pattern = f.pattern;
-  } else if (f.source === "command") {
-    out.optionsFrom = clean(f.optionsFrom);
+  put("name", field.name);
+  put("label", field.label);
+  if (field.type !== "text" || field.hadType) out.type = field.type;
+  if (!field.secret || field.type !== "text") put("default", field.default); // a secret has no default: it would be written into the file
+  if (field.type === "text") {
+    put("placeholder", field.placeholder);
+    if (field.required) out.required = true;
+    if (field.secret) out.secret = true;
+    if (field.pattern !== "") out.pattern = field.pattern;
+  } else if (field.source === "command") {
+    out.optionsFrom = clean(field.optionsFrom);
   } else {
-    out.options = clean(f.options);
+    out.options = clean(field.options);
   }
-  const extra = new Map(f.extra);
+  const extra = new Map(field.extra);
   const sorted = {};
   for (const key of FIELD_KEYS) {
     if (key in out) sorted[key] = out[key];
     else if (extra.has(key)) sorted[key] = extra.get(key);
   }
-  for (const [key, value] of f.extra) if (!(key in sorted)) sorted[key] = value;
+  for (const [key, value] of field.extra) if (!(key in sorted)) sorted[key] = value;
   return sorted;
 }
 
@@ -235,13 +237,13 @@ export function toObject(form) {
 export const toText = form => JSON.stringify(toObject(form));
 
 // sameData: do two values say the same, whatever the order of the keys?
-export function sameData(a, b) {
+export function sameData(first, second) {
   const norm = value => {
     if (Array.isArray(value)) return value.map(norm);
     if (value && typeof value === "object") return Object.fromEntries(Object.keys(value).sort().map(k => [k, norm(value[k])]));
     return value;
   };
-  return JSON.stringify(norm(a)) === JSON.stringify(norm(b));
+  return JSON.stringify(norm(first)) === JSON.stringify(norm(second));
 }
 
 // slugify makes a task name from a title: "Mein Test (neu)" -> "mein-test-neu".

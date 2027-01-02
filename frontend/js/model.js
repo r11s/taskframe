@@ -23,7 +23,7 @@ export function groupTasks(tasks, groups) {
 // else a group is open unless project.json says "collapsed". A Map name -> boolean.
 export function openGroups(groups, saved) {
   const out = new Map();
-  for (const g of groups) out.set(g.name, typeof saved?.[g.name] === "boolean" ? saved[g.name] : !g.collapsed);
+  for (const group of groups) out.set(group.name, typeof saved?.[group.name] === "boolean" ? saved[group.name] : !group.collapsed);
   return out;
 }
 
@@ -62,21 +62,29 @@ export function pickTask(tasks, wanted) {
 }
 
 // visualOrder: the tasks as the list shows them (by group), for the arrow keys.
-export const visualOrder = groups => groups.flatMap(g => g.tasks);
+export const visualOrder = groups => groups.flatMap(group => group.tasks);
 
 // formatDuration: "340 ms", "3.4 s", "12 s", "1 min 5 s", "1 h 2 min". decimal: "." or ",".
-export function formatDuration(ms, decimal = ".") {
-  if (!(ms >= 0)) return "";
-  if (ms < 1000) return `${Math.round(ms)} ms`;
-  if (ms < 10000) return `${(ms / 1000).toFixed(1).replace(".", decimal)} s`;
-  const seconds = Math.round(ms / 1000);
+export function formatDuration(millis, decimal = ".") {
+  if (!(millis >= 0)) return "";
+  if (millis < 1000) {
+    const rounded = Math.round(millis);
+    return `${rounded} ms`;
+  }
+  if (millis < 10000) {
+    const tenths = (millis / 1000).toFixed(1).replace(".", decimal);
+    return `${tenths} s`;
+  }
+  const seconds = Math.round(millis / 1000);
   if (seconds < 60) return `${seconds} s`;
   if (seconds < 3600) {
-    const s = seconds % 60;
-    return s ? `${Math.floor(seconds / 60)} min ${s} s` : `${Math.floor(seconds / 60)} min`;
+    const minutes = Math.floor(seconds / 60);
+    const rest = seconds % 60;
+    return rest ? `${minutes} min ${rest} s` : `${minutes} min`;
   }
-  const m = Math.floor((seconds % 3600) / 60);
-  return m ? `${Math.floor(seconds / 3600)} h ${m} min` : `${Math.floor(seconds / 3600)} h`;
+  const hours = Math.floor(seconds / 3600);
+  const minutesLeft = Math.floor((seconds % 3600) / 60);
+  return minutesLeft ? `${hours} h ${minutesLeft} min` : `${hours} h`;
 }
 
 // The list of favorites fills itself: the tasks that the person started most often, for good (what was favorite half a
@@ -108,15 +116,15 @@ export function favoriteTasks(tasks, usage, rules = FAVORITES) {
 export function statusOf(run) {
   if (!run || typeof run !== "object") return null;
   if (!["done", "failed", "cancelled", "startFailed"].includes(run.kind)) return null;
-  const { code, ms, at } = run;
-  if (!Number.isFinite(code) || !Number.isFinite(ms) || !Number.isFinite(at) || ms < 0 || at <= 0) return null;
-  return { kind: run.kind, code, ms, at };
+  const { code, ms: duration, at } = run;
+  if (!Number.isFinite(code) || !Number.isFinite(duration) || !Number.isFinite(at) || duration < 0 || at <= 0) return null;
+  return { kind: run.kind, code, ms: duration, at };
 }
 
 // agoParts says how long ago something was, as the key of a text and a number: ["agoNow"], ["agoMin", 5], ["agoHour", 3],
 // ["agoDay", 2]. A time in the future (the clocks differ a little) is "now".
-export function agoParts(ms) {
-  const minutes = Math.floor(Math.max(0, ms) / 60000);
+export function agoParts(millis) {
+  const minutes = Math.floor(Math.max(0, millis) / 60000);
   if (minutes < 1) return ["agoNow"];
   if (minutes < 60) return ["agoMin", minutes];
   const hours = Math.floor(minutes / 60);
@@ -129,7 +137,16 @@ export function agoParts(ms) {
 export const SECRET_STARS = "**********";
 
 // secretEnv is the environment variable that a secret field reaches the program in (the same as tasks.SecretEnv in Go).
-export const secretEnv = name => "TASKFRAME_SECRET_" + String(name).toUpperCase();
+export function secretEnv(name) {
+  const upper = String(name).toUpperCase();
+  return `TASKFRAME_SECRET_${upper}`;
+}
+
+// secretItem: the line "VARIABLE=**********" that shows a secret field without its value.
+function secretItem(field) {
+  const variable = secretEnv(field.name);
+  return `${variable}=${SECRET_STARS}`;
+}
 
 // showCommand is the command of a task as it stood when it ran: the names of its fields replaced by what was typed,
 // a value with blanks in quotes. (For the person to read; Go runs the words as they are.) A secret field is not in the
@@ -138,10 +155,13 @@ export function showCommand(command, values = {}, fields = []) {
   const shown = command.replace(/\{([A-Za-z][A-Za-z0-9_]*)\}/g, (whole, name) => {
     if (!Object.hasOwn(values, name)) return whole;
     const value = String(values[name]);
-    return value === "" || /[\s"]/.test(value) ? `"${value.replaceAll('"', '\\"')}"` : value;
+    if (value !== "" && !/[\s"]/.test(value)) return value;
+    const escaped = value.replaceAll('"', '\\"');
+    return `"${escaped}"`;
   });
-  const secrets = fields.filter(f => f.secret).map(f => `${secretEnv(f.name)}=${SECRET_STARS}`);
-  return secrets.length ? `${shown}  [${secrets.join(" ")}]` : shown;
+  const secrets = fields.filter(field => field.secret).map(secretItem);
+  const list = secrets.join(" ");
+  return secrets.length ? `${shown}  [${list}]` : shown;
 }
 
 // The mark of a state in the list: "" (never run), "running", "ok", "fail", "stop".
@@ -153,12 +173,18 @@ export function markOf(status, running) {
 
 // formatStamp: date and time of a moment, as the person reads them: "29.12.2026 14:32:05" (de) or
 // "2026-12-29 14:32:05" (en), in the local time. "" for a moment that is not known.
-export function formatStamp(ms, language = "en") {
-  if (!(ms > 0)) return "";
-  const d = new Date(ms);
+export function formatStamp(millis, language = "en") {
+  if (!(millis > 0)) return "";
+  const date = new Date(millis);
   const two = n => String(n).padStart(2, "0");
-  const day = language === "de" ? `${two(d.getDate())}.${two(d.getMonth() + 1)}.${d.getFullYear()}` : `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
-  return `${day} ${two(d.getHours())}:${two(d.getMinutes())}:${two(d.getSeconds())}`;
+  const year = date.getFullYear();
+  const month = two(date.getMonth() + 1);
+  const dayOfMonth = two(date.getDate());
+  const hours = two(date.getHours());
+  const minutes = two(date.getMinutes());
+  const seconds = two(date.getSeconds());
+  const day = language === "de" ? `${dayOfMonth}.${month}.${year}` : `${year}-${month}-${dayOfMonth}`;
+  return `${day} ${hours}:${minutes}:${seconds}`;
 }
 
 // autoDue: a task that starts by itself (auto) runs when it is selected, unless it ended less than minAge ms ago:
@@ -166,7 +192,10 @@ export function formatStamp(ms, language = "en") {
 export const autoDue = (status, now = Date.now(), minAge = 5000) => !status || !(status.at > 0) || now - status.at >= minAge;
 
 // projectUrl: the address a window loads for a project.
-export const projectUrl = path => "/?project=" + encodeURIComponent(path);
+export function projectUrl(path) {
+  const encoded = encodeURIComponent(path);
+  return `/?project=${encoded}`;
+}
 
 // projectOfSearch: the project in the address of the page ("" if none).
 export function projectOfSearch(search) {
@@ -231,9 +260,9 @@ export function tcEffective(plan, chosen) {
 }
 
 // tcToggle: the set with id ticked or not (a new set).
-export function tcToggle(chosen, id, on) {
+export function tcToggle(chosen, id, ticked) {
   const next = new Set(chosen);
-  if (on) next.add(id);
+  if (ticked) next.add(id);
   else next.delete(id);
   return next;
 }
@@ -246,7 +275,10 @@ export function tcGroups(plan) {
   const groups = [];
   for (const item of plan.items) {
     let group = groups.find(g => g.name === item.group);
-    if (!group) groups.push((group = { name: item.group, items: [] }));
+    if (!group) {
+      group = { name: item.group, items: [] };
+      groups.push(group);
+    }
     group.items.push(item);
   }
   return groups;

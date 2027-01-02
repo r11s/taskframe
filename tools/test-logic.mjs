@@ -502,7 +502,7 @@ eq(model.projectOfSearch(""), "", "no project");
   const backend = read("frontend", "js", "backend.js");
   const goService = read("cmd", "taskframe", "service.go");
 
-  const called = [...backend.matchAll(/Call\.ByName\(service \+ "([A-Za-z]+)"/g)].map(m => m[1]);
+  const called = [...backend.matchAll(/Call\.ByName\(`\$\{service\}([A-Za-z]+)`/g)].map(m => m[1]);
   const offered = [...goService.matchAll(/^func \(\w+ \*TaskService\) ([A-Z]\w*)\(/gm)].map(m => m[1]);
   ok(called.length > 20 && offered.length > 20, "found the calls and the methods");
   eq(new Set(called).size, called.length, "backend.js: no method is wrapped twice");

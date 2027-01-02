@@ -38,29 +38,29 @@ export const taskState = id => {
   return state.tasks.get(id);
 };
 
-export const choiceKey = (id, name) => id + "\u0000" + name;
+export const choiceKey = (id, name) => `${id}\u0000${name}`;
 
 // The fields of a task as the window shows them: a choice with a list made by a command gets the list it has now.
-export const fieldsOf = task => (task.fields ?? []).map(f => {
-  if (!f.optionsFrom?.length) return f;
-  const c = state.choices[choiceKey(task.id, f.name)];
-  return { ...f, options: c?.options ?? [], default: c?.default ?? "", choicesNote: c ? (c.err || "none") : "" };
+export const fieldsOf = task => (task.fields ?? []).map(field => {
+  if (!field.optionsFrom?.length) return field;
+  const choice = state.choices[choiceKey(task.id, field.name)];
+  return { ...field, options: choice?.options ?? [], default: choice?.default ?? "", choicesNote: choice ? (choice.err || "none") : "" };
 });
 
 // The inputs of a task: what the person typed, completed with the defaults of fields that have none yet. Defaults may
-// have variables ({date}, {git.files}); s.defaults remembers what a default was when it was filled in, so the window
+// have variables ({date}, {git.files}); taskData.defaults remembers what a default was when it was filled in, so the window
 // can tell an input that nobody touched (it gets the newer value) from one that was typed.
 export function valuesOf(task) {
-  const s = taskState(task.id);
-  s.values ??= {};
-  s.defaults ??= {};
+  const taskData = taskState(task.id);
+  taskData.values ??= {};
+  taskData.defaults ??= {};
   for (const [name, value] of Object.entries(defaultValues(fieldsOf(task), state.vars))) {
-    if (!(name in s.values)) {
-      s.values[name] = value; // the same object, the inputs write into it
-      s.defaults[name] = value;
+    if (!(name in taskData.values)) {
+      taskData.values[name] = value; // the same object, the inputs write into it
+      taskData.defaults[name] = value;
     }
   }
-  return s.values;
+  return taskData.values;
 }
 
 export const taskById = id => state.info?.tasks.find(task => task.id === id) ?? null;
@@ -71,12 +71,12 @@ export const isFlow = task => stepsOf(task).length > 0;
 export const planOf = task => (isFlow(task) ? stepsOf(task).map(taskById).filter(Boolean) : [task]);
 
 export const selectedTask = () => state.info?.tasks.find(task => task.id === state.selected) ?? null;
-const storageKey = () => "taskframe.selected." + state.path;
+const storageKey = () => `taskframe.selected.${state.path}`;
 export const remember = () => { try { localStorage.setItem(storageKey(), state.selected); } catch { /* storage may be refused */ } };
-const openKey = () => "taskframe.open." + state.path;
+const openKey = () => `taskframe.open.${state.path}`;
 export const saveOpen = () => { try { localStorage.setItem(openKey(), JSON.stringify(state.savedOpen)); } catch { /* storage may be refused */ } };
 export const recallOpen = () => { try { const stored = JSON.parse(localStorage.getItem(openKey())); return stored && typeof stored === "object" ? stored : {}; } catch { return {}; } };
-const viewKey = () => "taskframe.view." + state.path;
+const viewKey = () => `taskframe.view.${state.path}`;
 export const saveView = () => { try { localStorage.setItem(viewKey(), state.listView); } catch { /* storage may be refused */ } };
-export const recallView = () => { try { const v = localStorage.getItem(viewKey()); return v === "fav" || v === "all" ? v : ""; } catch { return ""; } };
+export const recallView = () => { try { const stored = localStorage.getItem(viewKey()); return stored === "fav" || stored === "all" ? stored : ""; } catch { return ""; } };
 export const recall = () => { try { return localStorage.getItem(storageKey()) || ""; } catch { return ""; } };

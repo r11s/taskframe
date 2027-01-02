@@ -3,8 +3,11 @@
 
 export const MAX_LINES = 5000;
 
+// biome-ignore lint/suspicious/noControlCharactersInRegex: every terminal code starts with the control character ESC
 const CSI = /\x1b\[[0-?]*[ -/]*[@-~]/g;
+// biome-ignore lint/suspicious/noControlCharactersInRegex: every terminal code starts with the control character ESC
 const OSC = /\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g;
+// biome-ignore lint/suspicious/noControlCharactersInRegex: every terminal code starts with the control character ESC
 const SHORT = /\x1b[@-Z\\-_]/g;
 
 // stripAnsi removes the control codes of a terminal (colors, cursor moves, window titles).
@@ -36,19 +39,19 @@ export class OutputBuffer {
       this.carry = all.slice(esc);
       all = all.slice(0, esc);
     }
-    for (const ch of all) {
-      if (ch === "\n") {
+    for (const symbol of all) {
+      if (symbol === "\n") {
         this.lines.push(this.current);
         this.current = "";
         this.overwrite = false;
-      } else if (ch === "\r") {
+      } else if (symbol === "\r") {
         this.overwrite = true;
       } else {
         if (this.overwrite) {
           this.current = "";
           this.overwrite = false;
         }
-        this.current += ch;
+        this.current += symbol;
       }
     }
     if (this.lines.length > this.maxLines) {
@@ -61,6 +64,7 @@ export class OutputBuffer {
   // finish: nothing more comes; what waits is shown as it is.
   finish() {
     if (this.carry) {
+      // biome-ignore lint/suspicious/noControlCharactersInRegex: a lone ESC is what is taken away
       const rest = this.carry.replace(/\x1b/g, "");
       this.carry = "";
       this.push(rest);

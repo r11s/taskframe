@@ -1,0 +1,55 @@
+{
+  "$schema": "https://biomejs.dev/schemas/2.6.12/schema.json",
+  "files": {
+    "includes": [
+      "frontend/js/**"
+    ]
+  },
+  "formatter": {
+    "enabled": false
+  },
+  "assist": {
+    "enabled": false
+  },
+  "linter": {
+    "enabled": true,
+    "rules": {
+      "preset": "none",
+      "correctness": {
+        "noUndeclaredVariables": "error",
+        "noUnusedVariables": "error",
+        "noUnusedImports": "error",
+        "noUnreachable": "error",
+        "noConstAssign": "error",
+        "noInvalidBuiltinInstantiation": "error",
+        "useIsNan": "error",
+        "useValidTypeof": "error"
+      },
+      "suspicious": {
+        "noDoubleEquals": "error",
+        "noImplicitAnyLet": "error",
+        "noSelfCompare": "error",
+        "noCompareNegZero": "error",
+        "noDuplicateObjectKeys": "error",
+        "noDuplicateCase": "error",
+        "noFallthroughSwitchClause": "error",
+        "noShadowRestrictedNames": "error",
+        "noControlCharactersInRegex": "error",
+        "noVar": "error",
+        "noForIn": "error",
+        "useIterableCallbackReturn": "error",
+        "noAssignInExpressions": "error"
+      },
+      "style": {
+        "useConst": "error",
+        "useTemplate": "error",
+        "useForOf": "error"
+      },
+      "complexity": {
+        "noUselessCatch": "error",
+        "useOptionalChain": "error",
+        "noForEach": "error"
+      }
+    }
+  }
+}

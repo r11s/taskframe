@@ -52,6 +52,7 @@ function updateEditorButtons() {
   $("editor-delete").hidden = edit.isNew;
 }
 
+// runEditorCheck tests the task of the editor (first here, then Go) and shows what is wrong, or that it is fine.
 async function runEditorCheck() {
   const edit = state.edit;
   if (!edit) return;
@@ -74,11 +75,11 @@ async function runEditorCheck() {
   if (result.err) {
     setEditorStatus(errorText(result.err, result.detail), "bad");
   } else {
-    const c = result.check;
-    if (c.breaks?.length) setEditorStatus(t("editBreaks", c.breaks.join(", ")), "bad");
-    else if (!c.valid) setEditorStatus(problemText({ problem: c.problem, detail: c.detail }), "bad");
-    else if (c.warn === "noCommand") setEditorStatus(t("editWarnNoCommand"), "");
-    else setEditorStatus(c.command ? t("editOk", c.command) : t("editOkFlow"), "ok");
+    const checked = result.check;
+    if (checked.breaks?.length) setEditorStatus(t("editBreaks", checked.breaks.join(", ")), "bad");
+    else if (!checked.valid) setEditorStatus(problemText({ problem: checked.problem, detail: checked.detail }), "bad");
+    else if (checked.warn === "noCommand") setEditorStatus(t("editWarnNoCommand"), "");
+    else setEditorStatus(checked.command ? t("editOk", checked.command) : t("editOkFlow"), "ok");
   }
   updateEditorButtons();
 }
@@ -101,9 +102,13 @@ function editorChanged() {
   scheduleEditorCheck();
 }
 
+// drawEditor draws the editor again: title, tabs, the id and the body (form or JSON text).
 function drawEditor() {
   const edit = state.edit;
-  $("editor-title").textContent = t(edit.isNew ? "editHeadNew" : "editHeadOld") + (edit.isNew || !taskById(edit.id) ? "" : `: ${titleOf(edit.id)}`);
+  const head = t(edit.isNew ? "editHeadNew" : "editHeadOld");
+  const known = !edit.isNew && taskById(edit.id);
+  const title = known ? titleOf(edit.id) : "";
+  $("editor-title").textContent = known ? `${head}: ${title}` : head;
   $("tab-form").setAttribute("aria-selected", String(edit.tab === "form"));
   $("tab-json").setAttribute("aria-selected", String(edit.tab === "json"));
   const env = {
@@ -116,6 +121,7 @@ function drawEditor() {
   renderEditorBody($("editor-body"), edit, env);
 }
 
+// openEditor opens the editor for a task (id) or for a new one (null); a file that the form cannot show opens on the JSON tab.
 export async function openEditor(id) {
   if (state.edit) return;
   if (state.busy) {
@@ -171,12 +177,18 @@ async function cancelEditor() {
   return true;
 }
 
+// switchEditorTab changes between the form and the JSON text and carries the content over.
 async function switchEditorTab(tab) {
   const edit = state.edit;
   if (!edit || edit.tab === tab) return;
   if (tab === "json") {
     const result = await backend.checkTask(state.path, edit.id || "x", editorText(), edit.isNew);
-    edit.text = result.check?.text || JSON.stringify(editorObject() ?? {}, null, 2) + "\n";
+    let text = result.check?.text;
+    if (!text) {
+      const pretty = JSON.stringify(editorObject() ?? {}, null, 2);
+      text = `${pretty}\n`;
+    }
+    edit.text = text;
     edit.tab = "json";
   } else {
     const parsed = fromText(edit.text);
@@ -192,6 +204,7 @@ async function switchEditorTab(tab) {
   runEditorCheck();
 }
 
+// saveEditor writes the task (Go checks it again), then shows the list with the task selected.
 export async function saveEditor() {
   const edit = state.edit;
   if (!edit || $("editor-save").disabled) return;
@@ -209,6 +222,7 @@ export async function saveEditor() {
   showMessage(t("editSaved"));
 }
 
+// deleteFromEditor asks first, then deletes the task file and shows the list.
 async function deleteFromEditor() {
   const edit = state.edit;
   if (!edit || edit.isNew) return;
@@ -224,6 +238,7 @@ async function deleteFromEditor() {
   showMessage(t("editDeleted"));
 }
 
+// initEditor connects the buttons of the list and of the editor.
 export function initEditor() {
   $("new-task").addEventListener("click", () => openEditor(null));
   $("empty-new").addEventListener("click", () => openEditor(null));

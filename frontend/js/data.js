@@ -12,15 +12,15 @@ export async function refreshVars() {
   const vars = (await backend.variables(state.path)) ?? {};
   state.vars = vars;
   let changed = false;
-  for (const [id, s] of state.tasks) {
+  for (const [id, taskData] of state.tasks) {
     const task = taskById(id);
-    if (!task || !s.values) continue;
-    for (const f of task.fields ?? []) {
-      if (f.type === "choice" || !hasVariables(f.default)) continue;
-      const fresh = fillVariables(f.default, vars);
-      if (s.values[f.name] === s.defaults?.[f.name] && s.values[f.name] !== fresh) {
-        s.values[f.name] = fresh;
-        s.defaults[f.name] = fresh;
+    if (!task || !taskData.values) continue;
+    for (const field of task.fields ?? []) {
+      if (field.type === "choice" || !hasVariables(field.default)) continue;
+      const fresh = fillVariables(field.default, vars);
+      if (taskData.values[field.name] === taskData.defaults?.[field.name] && taskData.values[field.name] !== fresh) {
+        taskData.values[field.name] = fresh;
+        taskData.defaults[field.name] = fresh;
         changed = true;
       }
     }
@@ -38,16 +38,16 @@ export async function refreshChoices() {
   if (!task || !state.path) return;
   let changed = false;
   for (const step of planOf(task)) {
-    for (const f of step.fields ?? []) {
-      if (!f.optionsFrom?.length) continue;
-      const r = (await backend.choices(state.path, step.id, f.name)) ?? { err: "noField" };
-      const next = r.err ? { options: [], default: "", err: r.err, detail: r.detail ?? "" } : { options: r.options ?? [], default: r.default ?? "", err: "" };
-      const key = choiceKey(step.id, f.name);
+    for (const field of step.fields ?? []) {
+      if (!field.optionsFrom?.length) continue;
+      const reply = (await backend.choices(state.path, step.id, field.name)) ?? { err: "noField" };
+      const next = reply.err ? { options: [], default: "", err: reply.err, detail: reply.detail ?? "" } : { options: reply.options ?? [], default: reply.default ?? "", err: "" };
+      const key = choiceKey(step.id, field.name);
       if (JSON.stringify(next) === JSON.stringify(state.choices[key])) continue;
       state.choices[key] = next;
       changed = true;
-      const s = taskState(step.id);
-      if (s.values && !next.options.includes(s.values[f.name])) s.values[f.name] = next.default; // the list changed
+      const taskData = taskState(step.id);
+      if (taskData.values && !next.options.includes(taskData.values[field.name])) taskData.values[field.name] = next.default; // the list changed
     }
   }
   if (changed) {
@@ -78,10 +78,10 @@ export async function restoreRuns(info) {
   }
   for (const task of info.tasks ?? []) {
     const status = statusOf(runs?.[task.id]);
-    const s = taskState(task.id);
-    if (!status || s.status || s.live) continue;
-    s.status = status;
-    s.restored = true;
-    s.started = status.at - status.ms; // the head of the output says when that run began
+    const taskData = taskState(task.id);
+    if (!status || taskData.status || taskData.live) continue;
+    taskData.status = status;
+    taskData.restored = true;
+    taskData.started = status.at - status.ms; // the head of the output says when that run began
   }
 }

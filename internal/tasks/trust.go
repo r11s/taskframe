@@ -1,25 +1,26 @@
 // trust.go: a task runs commands, and a project folder can come from anywhere (a download, a clone). So the
 // first run of the tasks of a project, and every run after .tasks changed, needs the answer "yes" of the user.
-// The fingerprint tells whether .tasks is as it was: it covers every file in it, not the files that a script
-// calls from outside (build scripts of the project).
+// The fingerprint tells whether .tasks is as it was: it covers every file in it completely, and the name and the target
+// of every link, not the files that a script calls from outside (build scripts of the project). A link is never
+// followed: Load does not read through links either, so what a link points at can change nothing that runs.
 
 package tasks
 
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"sort"
 )
 
-const maxFingerprintFile = 1 << 20
-
-// Fingerprint is a hash of the names and contents of all files in .tasks. A folder without .tasks has none ("", error).
+// Fingerprint is a hash of the names and contents of all files in .tasks, and of the names and targets of the links.
+// A folder without .tasks has none ("", error); so has a project where .tasks is a link or a file, not a folder.
 func Fingerprint(project string) (string, error) {
 	root := filepath.Join(project, Folder)
-	if _, err := os.Stat(root); err != nil {
+	if err := plainFolder(root); err != nil {
 		return "", err
 	}
 	var names []string
@@ -27,7 +28,7 @@ func Fingerprint(project string) (string, error) {
 		if err != nil {
 			return err
 		}
-		if d.Type().IsRegular() {
+		if !d.IsDir() {
 			names = append(names, path)
 		}
 		return nil
@@ -36,20 +37,46 @@ func Fingerprint(project string) (string, error) {
 		return "", err
 	}
 	sort.Strings(names)
-	h := sha256.New()
+	sum := sha256.New()
 	for _, path := range names {
 		rel, _ := filepath.Rel(root, path)
-		h.Write([]byte(filepath.ToSlash(rel)))
-		h.Write([]byte{0})
-		data, err := os.ReadFile(path)
+		kind, digest, err := entryDigest(path)
 		if err != nil {
 			return "", err
 		}
-		if len(data) > maxFingerprintFile {
-			data = data[:maxFingerprintFile]
-		}
-		h.Write(data)
-		h.Write([]byte{0})
+		sum.Write([]byte(filepath.ToSlash(rel)))
+		sum.Write([]byte{0, kind})
+		sum.Write(digest)
 	}
-	return hex.EncodeToString(h.Sum(nil)), nil
+	return hex.EncodeToString(sum.Sum(nil)), nil
+}
+
+// entryDigest tells what a file of .tasks is and a hash of what makes it: 'F' a plain file (all of its content), 'L' a
+// link (its target as written, the file behind it is not read), 'O' anything else (a pipe, a device: not opened).
+func entryDigest(path string) (kind byte, digest []byte, err error) {
+	info, err := os.Lstat(path)
+	if err != nil {
+		return 0, nil, err
+	}
+	switch {
+	case info.Mode()&os.ModeSymlink != 0:
+		target, err := os.Readlink(path)
+		if err != nil {
+			return 0, nil, err
+		}
+		sum := sha256.Sum256([]byte(target))
+		return 'L', sum[:], nil
+	case info.Mode().IsRegular():
+		file, err := os.Open(path)
+		if err != nil {
+			return 0, nil, err
+		}
+		defer file.Close()
+		sum := sha256.New()
+		if _, err := io.Copy(sum, file); err != nil {
+			return 0, nil, err
+		}
+		return 'F', sum.Sum(nil), nil
+	}
+	return 'O', nil, nil
 }

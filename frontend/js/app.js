@@ -12,6 +12,7 @@ import { initEditor } from "./taskeditor.js";
 import { initToolchains } from "./toolchains.js";
 import { applyTexts, initUi } from "./ui.js";
 
+// main builds the parts of the window, then shows the start page or loads the project that the address names.
 async function main() {
   applyTexts();
   initUi();

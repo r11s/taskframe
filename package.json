@@ -5,10 +5,14 @@
   "type": "module",
   "description": "TaskFrame: the tasks of a project in a window of its own",
   "scripts": {
-    "test": "node tools/test-logic.mjs",
-    "test:browser": "node tools/browser/run.mjs"
+    "test": "node tools/test-logic.mjs && node tools/test-rules.mjs && node tools/test-syntax.mjs && node tools/test-gofmt.mjs",
+    "test:browser": "node tools/browser/run.mjs",
+    "check-rules": "node tools/check-rules.mjs",
+    "check-syntax": "node tools/check-syntax.mjs",
+    "check-gofmt": "node tools/check-gofmt.mjs"
   },
   "devDependencies": {
+    "marked": "14.0.0",
     "playwright": "^1.63.0"
   }
 }

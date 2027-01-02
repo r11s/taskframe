@@ -5,8 +5,8 @@ import { t, decimalSign } from "./i18n.js";
 import { closedMark, formatDuration, isHidden, markOf, tcEffective, tcGroups, tcImplied, tcSteps, tcText } from "./model.js";
 import { textOn } from "./color.js";
 
-// el makes an element: el("button", { className: "x", onclick: fn }, "text", child).
-export function el(tag, props = {}, ...children) {
+// el makes an element: element("button", { className: "x", onclick: fn }, "text", child).
+export function element(tag, props = {}, ...children) {
   const node = document.createElement(tag);
   for (const [key, value] of Object.entries(props)) {
     if (key === "style") Object.assign(node.style, value);
@@ -47,16 +47,16 @@ export function renderList(container, groups, projectColor, options) {
   container.replaceChildren();
   container.setAttribute("aria-label", t("tasksLabel"));
   if (options.tabs) {
-    const tabs = el("div", { className: "list-tabs", role: "tablist" });
+    const tabs = element("div", { className: "list-tabs", role: "tablist" });
     for (const view of ["fav", "all"]) {
-      const tab = el("button", { type: "button", className: "list-tab", role: "tab", dataset: { view }, title: t(view === "fav" ? "viewFavTip" : "viewAllTip") }, t(view === "fav" ? "viewFav" : "viewAll"));
+      const tab = element("button", { type: "button", className: "list-tab", role: "tab", dataset: { view }, title: t(view === "fav" ? "viewFavTip" : "viewAllTip") }, t(view === "fav" ? "viewFav" : "viewAll"));
       tab.setAttribute("aria-selected", String(options.tabs.view === view));
       tab.addEventListener("click", () => options.tabs.onView(view));
       tabs.append(tab);
     }
     container.append(tabs);
   }
-  if (options.hint) container.append(el("p", { className: "list-hint" }, options.hint));
+  if (options.hint) container.append(element("p", { className: "list-hint" }, options.hint));
   const onlyLoose = groups.length === 1 && groups[0].name === "";
   for (const group of groups) {
     const color = group.color || projectColor;
@@ -66,18 +66,18 @@ export function renderList(container, groups, projectColor, options) {
     if (group.name !== "" && !(group.parent && options.open.get(group.parent) === false)) {
       const inside = groups.filter(g => g.name === group.name || g.parent === group.name).flatMap(g => g.tasks);
       const mark = own ? "" : closedMark(inside, options.statuses, options.running);
-      const head = el("button", {
+      const head = element("button", {
         type: "button",
-        className: "group-head" + (group.level ? " sub" : "") + (own ? "" : " closed") + (!own && inside.some(task => task.id === options.selected) ? " holds-selected" : ""),
+        className: classes("group-head", { sub: group.level, closed: !own, "holds-selected": !own && inside.some(task => task.id === options.selected) }),
         title: t(own ? "closeGroup" : "openGroup"),
         dataset: { group: group.name },
-      }, el("span", { className: "chevron" }, own ? "▾" : "▸"), el("span", { className: "group-title" }, title), el("span", { className: "mark " + mark }, MARKS[mark] || ""));
+      }, element("span", { className: "chevron" }, own ? "▾" : "▸"), element("span", { className: "group-title" }, title), element("span", { className: `mark ${mark}` }, MARKS[mark] || ""));
       head.setAttribute("aria-expanded", String(own));
       setVars(head, groupVars(color));
       head.addEventListener("click", () => options.onToggle(group.name));
       container.append(head);
     } else if (group.name === "" && !onlyLoose) {
-      const head = el("div", { className: "group-head plain", role: "presentation" }, title);
+      const head = element("div", { className: "group-head plain", role: "presentation" }, title);
       setVars(head, groupVars(color));
       container.append(head);
     }
@@ -85,12 +85,12 @@ export function renderList(container, groups, projectColor, options) {
     for (const task of group.tasks) {
       const mark = markOf(options.statuses[task.id], options.running === task.id);
       const flow = (task.steps ?? []).length > 0;
-      const item = el("button", {
+      const item = element("button", {
         type: "button",
-        className: "item" + (task.problem ? " problem" : "") + (task.blocked ? " blocked" : "") + (flow ? " flow" : "") + (group.level ? " sub" : ""),
+        className: classes("item", { problem: task.problem, blocked: task.blocked, flow, sub: group.level }),
         title: task.problem ? problemText(task) : task.blocked ? blockedText(task) : task.description || task.title,
         dataset: { id: task.id },
-      }, el("span", { className: "item-title" }, task.title), el("span", { className: "mark " + mark }, MARKS[mark] || ""));
+      }, element("span", { className: "item-title" }, task.title), element("span", { className: `mark ${mark}` }, MARKS[mark] || ""));
       item.setAttribute("aria-current", String(task.id === options.selected));
       setVars(item, groupVars(options.colorOf?.(task) || color));
       item.addEventListener("click", () => options.onSelect(task.id));
@@ -105,15 +105,15 @@ export function renderSteps(container, steps) {
   container.replaceChildren();
   container.setAttribute("aria-label", t("stepsLabel"));
   steps.forEach(({ task, color, values }, index) => {
-    const fields = el("div", { className: "step-fields" });
+    const fields = element("div", { className: "step-fields" });
     renderFields(fields, task.id, task.fields ?? [], values, (name, text) => { values[name] = text; });
-    const head = el("div", { className: "step-head" },
-      el("span", { className: "mark" }),
-      el("span", { className: "step-no" }, String(index + 1)),
-      el("strong", {}, task.title),
-      el("code", {}, task.command),
-      el("span", { className: "step-state" }));
-    const item = el("li", { className: "step", dataset: { step: task.id } }, head, fields);
+    const head = element("div", { className: "step-head" },
+      element("span", { className: "mark" }),
+      element("span", { className: "step-no" }, String(index + 1)),
+      element("strong", {}, task.title),
+      element("code", {}, task.command),
+      element("span", { className: "step-state" }));
+    const item = element("li", { className: "step", dataset: { step: task.id } }, head, fields);
     setVars(item, groupVars(color));
     container.append(item);
   });
@@ -124,7 +124,7 @@ export function updateSteps(container, info) {
   for (const item of container.querySelectorAll(".step")) {
     const { mark, text } = info(item.dataset.step);
     const node = item.querySelector(".mark");
-    node.className = "mark " + mark;
+    node.className = `mark ${mark}`;
     node.textContent = MARKS[mark] || "";
     item.querySelector(".step-state").textContent = text;
   }
@@ -145,21 +145,21 @@ export function renderFields(container, task, fields, values, onChange) {
       const options = field.options ?? [];
       if (options.length === 0) {
         // a list that a command makes and that is not there (yet): the person sees why
-        input = el("select", { id: fieldId(task, field.name), disabled: true, dataset: { empty: "true" } }, el("option", { value: "" }, t(field.choicesNote === "untrusted" ? "choicesUntrusted" : field.choicesNote ? "choicesNone" : "choicesWait")));
+        input = element("select", { id: fieldId(task, field.name), disabled: true, dataset: { empty: "true" } }, element("option", { value: "" }, t(field.choicesNote === "untrusted" ? "choicesUntrusted" : field.choicesNote ? "choicesNone" : "choicesWait")));
       } else {
-        input = el("select", { id: fieldId(task, field.name) }, options.map(option => el("option", { value: option }, option)));
+        input = element("select", { id: fieldId(task, field.name) }, options.map(option => element("option", { value: option }, option)));
         input.value = values[field.name] ?? field.default;
       }
     } else {
-      input = el("input", {
+      input = element("input", {
         id: fieldId(task, field.name), type: field.secret ? "password" : "text", value: values[field.name] ?? "", placeholder: field.placeholder,
         autocomplete: field.secret ? "new-password" : "off", maxLength: 2000, spellcheck: false,
       });
     }
     if (field.required) input.setAttribute("aria-required", "true");
     input.addEventListener("input", () => onChange(field.name, input.value));
-    const label = el("label", { htmlFor: fieldId(task, field.name) }, field.label || field.name, field.required && el("span", { className: "req", title: t("required") }, " *"));
-    container.append(el("div", { className: "field" }, label, input));
+    const label = element("label", { htmlFor: fieldId(task, field.name) }, field.label || field.name, field.required && element("span", { className: "req", title: t("required") }, " *"));
+    container.append(element("div", { className: "field" }, label, input));
   }
 }
 
@@ -170,12 +170,12 @@ export function setFieldsDisabled(container, disabled) {
 
 // blockedText says why a task is locked ("" if it is not).
 export function blockedText(task) {
-  return task.blocked ? t("blocked_" + task.blocked, task.blockedPath) : "";
+  return task.blocked ? t(`blocked_${task.blocked}`, task.blockedPath) : "";
 }
 
 // problemText says why a task cannot run.
 export function problemText(task) {
-  const text = t("problem_" + task.problem);
+  const text = t(`problem_${task.problem}`);
   return task.detail ? `${text}: ${task.detail}` : text;
 }
 
@@ -183,15 +183,15 @@ export function problemText(task) {
 export function renderRecent(list, entries, onOpen) {
   list.replaceChildren();
   if (entries.length === 0) {
-    list.append(el("li", { className: "recent-none" }, t("noRecent")));
+    list.append(element("li", { className: "recent-none" }, t("noRecent")));
     return;
   }
   for (const entry of entries) {
-    const swatch = el("span", { className: "swatch" });
+    const swatch = element("span", { className: "swatch" });
     swatch.style.background = entry.color;
-    const button = el("button", { type: "button", title: entry.path }, swatch, el("span", { className: "recent-name" }, entry.name), el("span", { className: "recent-path" }, entry.path));
+    const button = element("button", { type: "button", title: entry.path }, swatch, element("span", { className: "recent-name" }, entry.name), element("span", { className: "recent-path" }, entry.path));
     button.addEventListener("click", () => onOpen(entry.path));
-    list.append(el("li", {}, button));
+    list.append(element("li", {}, button));
   }
 }
 
@@ -210,19 +210,26 @@ export function statusLine(status, elapsed) {
   }
 }
 
+// classes: the class names of a part: the base name, then the name of each flag that is true, in the order given.
+function classes(base, flags) {
+  const names = [base];
+  for (const [name, active] of Object.entries(flags)) if (active) names.push(name);
+  return names.join(" ");
+}
+
 // renderToolchains shows the toolchains to choose from (one radio button each). list: the answer of backend.toolchains,
 // selected: the id that is chosen, onPick(id).
 export function renderToolchains(container, list, selected, lang, onPick) {
   container.replaceChildren();
-  for (const tc of list) {
-    const input = el("input", { type: "radio", name: "tc", value: tc.id, checked: tc.id === selected, disabled: !!tc.problem });
-    input.addEventListener("change", () => onPick(tc.id));
-    const name = tcText(tc.name, lang) || tc.id;
-    container.append(el("label", { className: "tc-choice" + (tc.problem ? " bad" : "") }, input,
-      el("span", { className: "tc-name" }, name),
-      el("span", { className: "tc-source" }, t(tc.source === "own" ? "tcOwn" : "tcBuiltin")),
-      el("span", { className: "tc-count" }, tc.problem ? "" : t("tcCount", tc.count)),
-      tc.problem ? el("span", { className: "tc-problem" }, tc.problem) : null));
+  for (const entry of list) {
+    const input = element("input", { type: "radio", name: "tc", value: entry.id, checked: entry.id === selected, disabled: !!entry.problem });
+    input.addEventListener("change", () => onPick(entry.id));
+    const name = tcText(entry.name, lang) || entry.id;
+    container.append(element("label", { className: classes("tc-choice", { bad: entry.problem }) }, input,
+      element("span", { className: "tc-name" }, name),
+      element("span", { className: "tc-source" }, t(entry.source === "own" ? "tcOwn" : "tcBuiltin")),
+      element("span", { className: "tc-count" }, entry.problem ? "" : t("tcCount", entry.count)),
+      entry.problem ? element("span", { className: "tc-problem" }, entry.problem) : null));
   }
 }
 
@@ -237,18 +244,22 @@ export function renderMakeTasks(container, tasks, chosen, implied, onToggle) {
     groups.get(name).push(task);
   }
   for (const [name, list] of groups) {
-    container.append(el("h3", { className: "tc-group" }, name || t("ungrouped")));
+    container.append(element("h3", { className: "tc-group" }, name || t("ungrouped")));
     for (const task of list) {
       const usable = !task.problem;
       const locked = implied.has(task.id);
-      const input = el("input", { type: "checkbox", checked: usable && (chosen.has(task.id) || locked), disabled: !usable || locked, dataset: { id: task.id } });
+      const input = element("input", { type: "checkbox", checked: usable && (chosen.has(task.id) || locked), disabled: !usable || locked, dataset: { id: task.id } });
       input.addEventListener("change", () => onToggle(task.id, input.checked));
       const flow = (task.steps ?? []).length > 0;
-      container.append(el("label", { className: "tc-row " + (usable ? "new" : "problem"), title: task.description },
+      const kind = usable ? "new" : "problem";
+      const steps = flow ? task.steps.join(" → ") : "";
+      const what = flow ? `▶ ${steps}` : task.command;
+      const title = flow ? `▶ ${task.title}` : task.title;
+      container.append(element("label", { className: `tc-row ${kind}`, title: task.description },
         input,
-        el("span", { className: "tc-title" }, (flow ? "▶ " : "") + task.title),
-        el("span", { className: "tc-state" }, !usable ? t("tcmProblem") : locked ? t("tcWithFlow") : ""),
-        el("code", { className: "tc-what" }, flow ? "▶ " + task.steps.join(" → ") : task.command)));
+        element("span", { className: "tc-title" }, title),
+        element("span", { className: "tc-state" }, !usable ? t("tcmProblem") : locked ? t("tcWithFlow") : ""),
+        element("code", { className: "tc-what" }, what)));
     }
   }
 }
@@ -260,19 +271,22 @@ export function renderToolchainPlan(container, plan, chosen, onToggle) {
   const implied = tcImplied(plan, chosen);
   const effective = tcEffective(plan, chosen);
   for (const group of tcGroups(plan)) {
-    container.append(el("h3", { className: "tc-group" }, group.name || t("ungrouped")));
+    container.append(element("h3", { className: "tc-group" }, group.name || t("ungrouped")));
     for (const item of group.items) {
       const usable = item.status === "new" && !item.problem;
       const locked = implied.has(item.id);
-      const input = el("input", { type: "checkbox", checked: effective.has(item.id), disabled: !usable || locked, dataset: { id: item.id } });
+      const input = element("input", { type: "checkbox", checked: effective.has(item.id), disabled: !usable || locked, dataset: { id: item.id } });
       input.addEventListener("change", () => onToggle(item.id, input.checked));
-      const state = item.problem ? t("tcStatus_problem") : t("tcStatus_" + item.status);
-      const what = item.flow ? "▶ " + tcSteps(plan, item).join(" → ") : item.command;
-      container.append(el("label", { className: "tc-row " + (item.problem ? "problem" : item.status), title: item.description },
+      const state = item.problem ? t("tcStatus_problem") : t(`tcStatus_${item.status}`);
+      const steps = item.flow ? tcSteps(plan, item).join(" → ") : "";
+      const what = item.flow ? `▶ ${steps}` : item.command;
+      const kind = item.problem ? "problem" : item.status;
+      const title = item.flow ? `▶ ${item.title}` : item.title;
+      container.append(element("label", { className: `tc-row ${kind}`, title: item.description },
         input,
-        el("span", { className: "tc-title" }, (item.flow ? "▶ " : "") + item.title),
-        el("span", { className: "tc-state" }, locked ? t("tcWithFlow") : state),
-        el("code", { className: "tc-what" }, what)));
+        element("span", { className: "tc-title" }, title),
+        element("span", { className: "tc-state" }, locked ? t("tcWithFlow") : state),
+        element("code", { className: "tc-what" }, what)));
     }
   }
 }

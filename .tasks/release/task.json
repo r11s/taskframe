@@ -1,7 +1,17 @@
 {
   "title": "Check and build",
-  "description": "The three checks, and when they all pass the build. The TaskFrame that is open keeps the old version until you start it again. If the build says that the file is in use, close TaskFrame and run it once more.",
+  "description": "All the checks of Check everything in the same order, and when they all pass the build. The TaskFrame that is open keeps the old version until you start it again. If the build says that the file is in use, close TaskFrame and run it once more.",
   "group": "Build",
   "order": 0,
-  "steps": ["vet", "test", "npm-test", "build"]
+  "steps": [
+    "test-rules",
+    "biome-lint",
+    "check-rules",
+    "check-syntax",
+    "check-gofmt",
+    "vet",
+    "npm-test",
+    "test",
+    "build"
+  ]
 }

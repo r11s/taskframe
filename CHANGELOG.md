@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+**Safety**
+- The permission to run the tasks of a project now covers every file in `.tasks` completely (only the first megabyte of each file counted before) and every link in it. Links in `.tasks` are no longer followed: a `task.json` that is a link shows a problem, and a `.tasks` that is a link is not read. Before, the command of a task could be changed by changing the file a link pointed at, without the question that a change in `.tasks` asks. Projects that were allowed before are asked once more, because the fingerprint is made in another way now.
+
 ## 0.2.1 – Release
 
 TaskFrame runs the tasks of a project in a window of its own: build, test, commit, publish. No shell needed.

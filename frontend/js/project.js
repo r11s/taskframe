@@ -9,9 +9,10 @@ import { groupTasks, openGroups, pickTask, projectUrl, visibleTasks, visualOrder
 import { listEvents, renderAll } from "./render.js";
 import { autoStart } from "./run.js";
 import { recall, recallOpen, recallView, remember, saveOpen, saveView, state } from "./state.js";
-import { $, errorText, setView, showMessage } from "./ui.js";
+import { $, errorText, noticeText, setView, showMessage } from "./ui.js";
 import { renderRecent, setProjectColors } from "./view.js";
 
+// showStart shows the start page with the recent projects: no project is open then.
 export async function showStart() {
   state.path = "";
   state.info = null;
@@ -48,7 +49,7 @@ export async function load(first = false) {
   $("head-name").textContent = info.name;
   $("head-path").textContent = info.path;
   setProjectColors(info.color);
-  showMessage(info.notice ? `${t("notice")}: ${info.notice}` : "");
+  showMessage(info.notice ? noticeText(info.notice) : "");
   if (first) backend.attach(info.path, info.name);
   if (first) {
     await restoreRuns(info);
@@ -94,7 +95,8 @@ export function toggleGroup(name) {
   state.open = openGroups(state.groups, state.savedOpen);
   saveOpen();
   renderAll();
-  $("list").querySelector(`[data-group="${CSS.escape(name)}"]`)?.focus();
+  const escaped = CSS.escape(name);
+  $("list").querySelector(`[data-group="${escaped}"]`)?.focus();
 }
 
 export function select(id) {
@@ -121,6 +123,7 @@ async function handleOpen(result) {
 const openPath = async path => handleOpen(await backend.openProject(path));
 export const chooseProject = async () => handleOpen(await backend.chooseProject());
 
+// initProject connects the buttons of the project and reads it again when the window gets the focus back.
 export function initProject() {
   listEvents.select = select;
   listEvents.toggleGroup = toggleGroup;

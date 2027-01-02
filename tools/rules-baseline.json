@@ -1,0 +1,68 @@
+{
+  "frontend/js/backend.js": {
+    "F1": 33
+  },
+  "frontend/js/color.js": {
+    "F1": 5,
+    "L2": 2,
+    "T8": 1
+  },
+  "frontend/js/editor.js": {
+    "F1": 54,
+    "L2": 5
+  },
+  "frontend/js/i18n.js": {
+    "F1": 3
+  },
+  "frontend/js/lists.js": {
+    "F1": 3,
+    "L2": 2
+  },
+  "frontend/js/model.js": {
+    "F1": 57,
+    "L2": 41
+  },
+  "frontend/js/output.js": {
+    "F5": 39
+  },
+  "frontend/js/project.js": {
+    "E3": 1,
+    "F1": 8,
+    "L2": 3
+  },
+  "frontend/js/render.js": {
+    "F1": 15,
+    "L2": 5
+  },
+  "frontend/js/run.js": {
+    "E3": 1,
+    "F1": 12,
+    "L2": 5
+  },
+  "frontend/js/state.js": {
+    "F1": 21,
+    "L2": 5
+  },
+  "frontend/js/taskeditor.js": {
+    "F1": 11,
+    "L2": 5
+  },
+  "frontend/js/taskform.js": {
+    "F1": 24,
+    "L2": 16,
+    "T8": 2
+  },
+  "frontend/js/toolchains.js": {
+    "F1": 20,
+    "L2": 8,
+    "T1": 1
+  },
+  "frontend/js/ui.js": {
+    "F1": 6
+  },
+  "frontend/js/view.js": {
+    "F1": 17,
+    "L2": 5,
+    "T4": 1
+  }
+}

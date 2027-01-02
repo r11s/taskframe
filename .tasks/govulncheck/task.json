@@ -1,0 +1,15 @@
+{
+  "title": "Go vulnerabilities",
+  "description": "Looks in the vulnerability database of the Go team (vuln.go.dev) for known faults in the Go version and the modules that the program uses, and only for those that the code really calls (govulncheck). It needs the network, so it is not a step of Check everything; run it before a release. It changes nothing.",
+  "group": "Check",
+  "order": 10,
+  "command": [
+    "go",
+    "run",
+    "golang.org/x/vuln/cmd/govulncheck@latest",
+    "./..."
+  ],
+  "when": {
+    "exists": "go.mod"
+  }
+}

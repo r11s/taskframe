@@ -115,6 +115,14 @@ func Load(path, goos string) Loaded {
 	}
 	info := ProjectInfo{Path: abs, Name: projectName(abs), Groups: []Group{}, Tasks: []Task{}}
 	root := filepath.Join(abs, Folder)
+	if err := plainFolder(root); err != nil {
+		if !os.IsNotExist(err) {
+			info.Notice = Folder + ": " + err.Error()
+		}
+		info.Color = colorOr("", info.Name, 0)
+		out.Info = info
+		return out
+	}
 
 	// project.json: name, color, groups
 	var pj projectFile
@@ -204,11 +212,27 @@ func ProjectHead(path string) (name, color string, ok bool) {
 	return name, colorOr("", name, 0), true
 }
 
-// readSmall reads a file that must not be large.
+// plainFolder is nil when path is a real folder: not a link to one, not a file. Nothing in .tasks is read through a link,
+// because the fingerprint that the permission to run stands on does not follow links either.
+func plainFolder(path string) error {
+	info, err := os.Lstat(path)
+	if err != nil {
+		return err
+	}
+	if info.Mode()&os.ModeSymlink != 0 || !info.IsDir() {
+		return fmt.Errorf("%s is not a plain folder", path)
+	}
+	return nil
+}
+
+// readSmall reads a plain file that must not be large (a link is refused).
 func readSmall(path string) ([]byte, error) {
-	info, err := os.Stat(path)
+	info, err := os.Lstat(path)
 	if err != nil {
 		return nil, err
+	}
+	if !info.Mode().IsRegular() {
+		return nil, fmt.Errorf("%s is not a plain file (links are not followed)", filepath.Base(path))
 	}
 	if info.Size() > maxFileSize {
 		return nil, fmt.Errorf("larger than %d KB", maxFileSize>>10)

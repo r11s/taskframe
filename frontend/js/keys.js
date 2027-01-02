@@ -9,6 +9,7 @@ import { state } from "./state.js";
 import { saveEditor } from "./taskeditor.js";
 import { $ } from "./ui.js";
 
+// onKey: Ctrl+S saves in the editor, Ctrl+Enter starts the task, F5 reads the project again, the arrows walk the list.
 function onKey(event) {
   if (state.edit && document.body.dataset.view === "edit") {
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") {
@@ -34,7 +35,8 @@ function onKey(event) {
     const shown = shownList();
     const next = neighbourVisible(shown.groups, shown.open, state.selected, event.key === "ArrowDown" ? 1 : -1);
     select(next);
-    $("list").querySelector(`[data-id="${CSS.escape(next)}"]`)?.focus();
+    const escaped = CSS.escape(next);
+    $("list").querySelector(`[data-id="${escaped}"]`)?.focus();
   }
 }
 

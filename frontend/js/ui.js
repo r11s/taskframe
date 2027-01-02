@@ -11,7 +11,16 @@ export function showMessage(text) {
   $("message").hidden = !text;
 }
 
-export const errorText = (code, detail) => (detail ? `${t("err_" + code)} (${detail})` : t("err_" + code));
+export function errorText(code, detail) {
+  const text = t(`err_${code}`);
+  return detail ? `${text} (${detail})` : text;
+}
+
+// noticeText: the notice of a project with its label, "Notice: ...".
+export function noticeText(notice) {
+  const label = t("notice");
+  return `${label}: ${notice}`;
+}
 
 export const agoText = at => { const [key, n] = agoParts(Date.now() - at); return t(key, n); };
 

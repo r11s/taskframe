@@ -8,7 +8,7 @@ import { autoDue, firstMissing, showCommand, statusOf } from "./model.js";
 import { OutputBuffer } from "./output.js";
 import { renderAll, renderStatus, renderTask, repaintSoon, updateFlow } from "./render.js";
 import { choiceKey, fieldsOf, isFlow, planOf, selectedTask, state, stepsOf, taskById, taskState, titleOf, valuesOf } from "./state.js";
-import { $, errorText, showMessage } from "./ui.js";
+import { $, errorText, noticeText, showMessage } from "./ui.js";
 import { fieldId } from "./view.js";
 
 // A task with "auto" (one that only shows something) starts when it is selected, if nothing else runs, it can run,
@@ -17,15 +17,18 @@ export function autoStart() {
   const task = selectedTask();
   if (!task?.auto || task.problem || task.blocked || state.busy || $("trust").open) return;
   if (firstMissing(fieldsOf(task), valuesOf(task))) return;
-  const s = taskState(task.id);
-  if (!autoDue(s.restored ? null : s.status)) return; // a status from before has no output: run again
+  const taskData = taskState(task.id);
+  if (!autoDue(taskData.restored ? null : taskData.status)) return; // a status from before has no output: run again
   startTask(true);
 }
 
+// askTrust shows the question whether the task may run (first time, or its files changed) and waits for the answer.
 async function askTrust(result, command) {
   $("trust-why").textContent = result.detail === "changed" ? t("trustChanged") : t("trustNew");
   const line = $("trust-command");
-  line.replaceChildren(`${t("command")}:`, Object.assign(document.createElement("code"), { textContent: command }));
+  const word = t("command");
+  const label = `${word}:`;
+  line.replaceChildren(label, Object.assign(document.createElement("code"), { textContent: command }));
   const dialog = $("trust");
   dialog.returnValue = "";
   dialog.showModal();
@@ -60,7 +63,7 @@ export async function startTask(auto = false) { // auto: started by the window i
     }
   }
   const values = Object.fromEntries(plan.map(step => [step.id, { ...valuesOf(step) }]));
-  showMessage(state.info.notice ? `${t("notice")}: ${state.info.notice}` : "");
+  showMessage(state.info.notice ? noticeText(state.info.notice) : "");
   state.busy = true;
   state.cancelling = false;
   state.runFlow = isFlow(task) ? task.id : "";
@@ -93,21 +96,28 @@ export async function startTask(auto = false) { // auto: started by the window i
       showMessage(errorText(result.err, result.detail)); // the inputs are wrong, not the task
     } else if (result.err !== "cancelled") {
       taskState(task.id).status = { kind: "startFailed", at: Date.now() };
-      showMessage(errorText(result.err, plan.length > 1 && result.task ? `${titleOf(result.task)}: ${result.detail}` : result.detail));
+      const detail = plan.length > 1 && result.task ? stepDetail(result) : result.detail;
+      showMessage(errorText(result.err, detail));
     }
     renderAll();
   }
+}
+
+// stepDetail: the detail of an error with the title of the step that it happened in.
+function stepDetail(result) {
+  const title = titleOf(result.task);
+  return `${title}: ${result.detail}`;
 }
 
 // forgetSecrets takes the secrets out of everything that the window keeps: the copy that was sent and the inputs, which
 // are empty again whatever came of the run. A secret is never kept, not even until the next start.
 function forgetSecrets(plan, sent) {
   for (const step of plan) {
-    for (const f of step.fields ?? []) {
-      if (!f.secret) continue;
-      delete sent[step.id]?.[f.name];
+    for (const field of step.fields ?? []) {
+      if (!field.secret) continue;
+      delete sent[step.id]?.[field.name];
       const own = taskState(step.id).values;
-      if (own) own[f.name] = "";
+      if (own) own[field.name] = "";
     }
   }
   state.fieldsKey = "";
@@ -124,40 +134,42 @@ function cancelTask() {
 
 const mine = event => event.project === state.info?.path && state.busy;
 
+// onStarted: the program of a task began; its output starts empty and the window shows it as running.
 export function onStarted(event) {
   if (!mine(event)) return;
   const task = taskById(event.task);
-  const s = taskState(event.task);
+  const taskData = taskState(event.task);
   state.running = event.task;
   state.seqIndex = event.index;
   state.seqTotal = event.total;
   state.startedAt = Date.now();
-  s.live = new OutputBuffer();
-  s.status = null;
-  s.restored = false;
-  s.started = Date.now();
-  s.shown = task ? showCommand(task.command, state.runValues[event.task], task.fields) : "";
+  taskData.live = new OutputBuffer();
+  taskData.status = null;
+  taskData.restored = false;
+  taskData.started = Date.now();
+  taskData.shown = task ? showCommand(task.command, state.runValues[event.task], task.fields) : "";
   renderAll();
 }
 
 export function onOutput(event) {
   if (!mine(event)) return;
-  const s = taskState(event.task);
-  if (s.live) s.live.push(event.text);
+  const taskData = taskState(event.task);
+  if (taskData.live) taskData.live.push(event.text);
   if (planOf(selectedTask() ?? { steps: [], id: "" }).some(step => step.id === event.task)) repaintSoon();
 }
 
+// onDone: the program of a task ended; the output is complete, the status says how it went.
 export function onDone(event) {
   if (!mine(event)) return;
-  const s = taskState(event.task);
-  if (s.live) {
-    s.live.finish();
-    s.out = s.live;
-    s.live = null;
+  const taskData = taskState(event.task);
+  if (taskData.live) {
+    taskData.live.finish();
+    taskData.out = taskData.live;
+    taskData.live = null;
   }
-  s.status = statusOf(event.status);
-  if (s.status?.kind === "done") {
-    s.values = null; // done: the next time the inputs are empty again
+  taskData.status = statusOf(event.status);
+  if (taskData.status?.kind === "done") {
+    taskData.values = null; // done: the next time the inputs are empty again
     state.fieldsKey = "";
     state.flowKey = "";
   }
@@ -175,7 +187,7 @@ export function onSeqDone(event) {
     flow.restored = false;
   }
   const stoppedAt = event.stopped && !["failed", "cancelled"].includes(event.stopped);
-  if (stoppedAt) showMessage(t("seqStopped_" + event.stopped, titleOf(event.task), event.detail));
+  if (stoppedAt) showMessage(t(`seqStopped_${event.stopped}`, titleOf(event.task), event.detail));
   state.busy = false;
   state.cancelling = false;
   state.running = "";
@@ -192,12 +204,12 @@ function clearOutput() {
   const task = selectedTask();
   if (!task || state.busy) return;
   for (const id of [task.id, ...stepsOf(task)]) {
-    const s = taskState(id);
-    s.out.clear();
-    s.status = null;
-    s.restored = false;
-    s.shown = "";
-    s.started = 0;
+    const taskData = taskState(id);
+    taskData.out.clear();
+    taskData.status = null;
+    taskData.restored = false;
+    taskData.shown = "";
+    taskData.started = 0;
   }
   renderAll();
 }
@@ -210,6 +222,7 @@ function startOnEnter(event) {
   }
 }
 
+// initRun connects the buttons of the task and the events that Go sends while a program runs.
 export function initRun() {
   $("start").addEventListener("click", () => startTask());
   $("cancel").addEventListener("click", cancelTask);
