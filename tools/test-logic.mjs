@@ -11,7 +11,7 @@ const js = path.join(root, "frontend", "js");
 const load = name => import(pathToFileURL(path.join(js, name)));
 const { texts, t, setLanguage } = await load("i18n.js");
 const color = await load("color.js");
-const { OutputBuffer, stripAnsi, MAX_LINES } = await load("output.js");
+const { createOutputBuffer, stripAnsi, MAX_LINES } = await load("output.js");
 const model = await load("model.js");
 const form = await load("taskform.js");
 let checks = 0;
@@ -128,7 +128,7 @@ for (const c of palette) ok(color.contrast(color.textOn(c), c) >= 4.5, `contrast
 
 eq(stripAnsi("\x1b[31mred\x1b[0m \x1b]0;title\x07ok \x1b[2K\x1b[1G."), "red ok .", "control codes are removed");
 {
-  const b = new OutputBuffer();
+  const b = createOutputBuffer();
   b.push("one\ntw");
   b.push("o\r\nthree");
   eq(b.text(), "one\ntwo\nthree", "pieces are put together");
@@ -136,14 +136,14 @@ eq(stripAnsi("\x1b[31mred\x1b[0m \x1b]0;title\x07ok \x1b[2K\x1b[1G."), "red ok .
   eq(b.text(), "one\ntwo\nthree\n", "a finished line ends with a newline");
 }
 {
-  const b = new OutputBuffer();
+  const b = createOutputBuffer();
   b.push("10%\r50%\r100%\ndone\n");
   eq(b.text(), "100%\ndone\n", "a carriage return writes over the line");
   b.push("a\r\nb\n");
   eq(b.text(), "100%\ndone\na\nb\n", "\\r\\n is a line end");
 }
 {
-  const b = new OutputBuffer();
+  const b = createOutputBuffer();
   b.push("x\x1b[3");
   b.push("1mred\x1b");
   b.push("[0m\n");
@@ -153,7 +153,7 @@ eq(stripAnsi("\x1b[31mred\x1b[0m \x1b]0;title\x07ok \x1b[2K\x1b[1G."), "red ok .
   ok(b.text().startsWith("xred\nend"), "an unfinished code at the end does not hang");
 }
 {
-  const b = new OutputBuffer(10);
+  const b = createOutputBuffer(10);
   for (let i = 0; i < 25; i++) b.push(`line ${i}\n`);
   eq(b.lines.length, 10, "only the last lines are kept");
   eq(b.dropped, 15, "cut lines are counted");
@@ -521,7 +521,7 @@ eq(model.projectOfSearch(""), "", "no project");
   eq([...emitted].sort(), ["seq:done", "task:done", "task:output", "task:started"], "the four events");
 
   // What the window uses of backend.js exists, and what backend.js offers is used (the exception is named here).
-  const exported = [...backend.matchAll(/^export const (\w+) =/gm)].map(m => m[1]);
+  const exported = [...backend.matchAll(/^export (?:const|function) (\w+)/gm)].map(m => m[1]);
   const usedBy = new Map();
   for (const file of readdirSync(js).filter(name => name.endsWith(".js") && name !== "backend.js")) {
     const raw = read("frontend", "js", file);

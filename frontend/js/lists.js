@@ -4,7 +4,9 @@
 import { FAVORITES, favoriteTasks, visualOrder } from "./model.js";
 import { state } from "./state.js";
 
-export const favorites = () => (state.info ? favoriteTasks(visualOrder(state.groups), state.usage) : []);
+export function favorites() {
+  return state.info ? favoriteTasks(visualOrder(state.groups), state.usage) : [];
+}
 
 // Which list the window shows: "fav" or "all". A project with few tasks needs no favorites. Not chosen yet: the
 // favorites if there are any.
@@ -22,6 +24,6 @@ export function shownList() {
 
 // The group of the selected task gives the colors of its form.
 export function groupOf(task) {
-  const group = state.groups.find(g => g.tasks.some(x => x.id === task.id));
+  const group = state.groups.find(function findGroup(group) { return group.tasks.some(function someTask(x) { return x.id === task.id; }); });
   return group?.color ? group.color : state.info.color;
 }

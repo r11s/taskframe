@@ -15,68 +15,80 @@ export function stripAnsi(text) {
   return text.replace(OSC, "").replace(CSI, "").replace(SHORT, "");
 }
 
-export class OutputBuffer {
-  constructor(maxLines = MAX_LINES) {
-    this.maxLines = maxLines;
-    this.clear();
-  }
+// createOutputBuffer makes the buffer for the output of one task: lines of text that come in pieces, of which only the last
+// maxLines are kept. The object has the methods clear, push, finish and text, and the fields lines, current and dropped.
+export function createOutputBuffer(maxLines = MAX_LINES) {
+  const buffer = {
+    lines: [], // finished lines
+    current: "", // the line that is written now
+    overwrite: false, // a carriage return came: the next character starts the line again
+    carry: "", // the start of a control code that is not finished
+    dropped: 0, // lines that were cut off at the top
+    clear,
+    push,
+    finish,
+    text,
+    get empty() {
+      return buffer.lines.length === 0 && buffer.current === "" && buffer.dropped === 0;
+    },
+  };
 
-  clear() {
-    this.lines = [];     // finished lines
-    this.current = "";   // the line that is written now
-    this.overwrite = false; // a carriage return came: the next character starts the line again
-    this.carry = "";     // the start of a control code that is not finished
-    this.dropped = 0;    // lines that were cut off at the top
+  // clear forgets everything.
+  function clear() {
+    buffer.lines = [];
+    buffer.current = "";
+    buffer.overwrite = false;
+    buffer.carry = "";
+    buffer.dropped = 0;
   }
 
   // push adds text as it comes (any piece, also the middle of a line or of a control code).
-  push(text) {
-    let all = this.carry + text;
-    this.carry = "";
+  function push(piece) {
+    let all = buffer.carry + piece;
+    buffer.carry = "";
     all = stripAnsi(all);
     const esc = all.lastIndexOf("\x1b");
     if (esc >= 0 && all.length - esc < 64) {
-      this.carry = all.slice(esc);
+      buffer.carry = all.slice(esc);
       all = all.slice(0, esc);
     }
     for (const symbol of all) {
       if (symbol === "\n") {
-        this.lines.push(this.current);
-        this.current = "";
-        this.overwrite = false;
+        buffer.lines.push(buffer.current);
+        buffer.current = "";
+        buffer.overwrite = false;
       } else if (symbol === "\r") {
-        this.overwrite = true;
+        buffer.overwrite = true;
       } else {
-        if (this.overwrite) {
-          this.current = "";
-          this.overwrite = false;
+        if (buffer.overwrite) {
+          buffer.current = "";
+          buffer.overwrite = false;
         }
-        this.current += symbol;
+        buffer.current += symbol;
       }
     }
-    if (this.lines.length > this.maxLines) {
-      const cut = this.lines.length - this.maxLines;
-      this.lines.splice(0, cut);
-      this.dropped += cut;
+    if (buffer.lines.length > maxLines) {
+      const cut = buffer.lines.length - maxLines;
+      buffer.lines.splice(0, cut);
+      buffer.dropped += cut;
     }
   }
 
   // finish: nothing more comes; what waits is shown as it is.
-  finish() {
-    if (this.carry) {
-      // biome-ignore lint/suspicious/noControlCharactersInRegex: a lone ESC is what is taken away
-      const rest = this.carry.replace(/\x1b/g, "");
-      this.carry = "";
-      this.push(rest);
-    }
+  function finish() {
+    if (!buffer.carry) return;
+    // biome-ignore lint/suspicious/noControlCharactersInRegex: a lone ESC is what is taken away
+    const rest = buffer.carry.replace(/\x1b/g, "");
+    buffer.carry = "";
+    push(rest);
   }
 
   // text is everything, with the line that is not finished.
-  text() {
-    return this.current === "" ? this.lines.join("\n") + (this.lines.length ? "\n" : "") : this.lines.join("\n") + (this.lines.length ? "\n" : "") + this.current;
+  function text() {
+    const done = buffer.lines.join("\n");
+    const end = buffer.lines.length ? "\n" : "";
+    return `${done}${end}${buffer.current}`;
   }
 
-  get empty() {
-    return this.lines.length === 0 && this.current === "" && this.dropped === 0;
-  }
+  return buffer;
 }

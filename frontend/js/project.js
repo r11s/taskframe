@@ -22,7 +22,7 @@ export async function showStart() {
   setProjectColors("#6b5b4b");
   setView("start");
   backend.attach("", "");
-  backend.version().then(v => { $("start-version").textContent = t("version", v); });
+  backend.version().then(function showVersion(version) { $("start-version").textContent = t("version", version); });
   renderRecent($("recent"), await backend.recent(), openPath);
 }
 
@@ -68,7 +68,7 @@ export async function load(first = false) {
   const everything = visualOrder(state.groups);
   const shown = shownList();
   const inSight = visibleTasks(shown.groups, shown.open);
-  state.selected = pickTask(everything.some(task => task.id === wanted) || !inSight.length ? everything : inSight, wanted);
+  state.selected = pickTask(everything.some(function someTask(task) { return task.id === wanted; }) || !inSight.length ? everything : inSight, wanted);
   setView("tasks");
   renderAll();
   if (first) autoStart(); // the task from before may be one that shows something
@@ -81,7 +81,7 @@ function chooseListView(view) {
   state.listView = view;
   saveView();
   const tasks = visualOrder(shownList().groups);
-  if (tasks.length && !tasks.some(task => task.id === state.selected)) {
+  if (tasks.length && !tasks.some(function someTask(task) { return task.id === state.selected; })) {
     select(tasks[0].id);
   } else {
     renderAll();
@@ -120,8 +120,12 @@ async function handleOpen(result) {
   if (result.navigate) location.href = projectUrl(result.path);
 }
 
-const openPath = async path => handleOpen(await backend.openProject(path));
-export const chooseProject = async () => handleOpen(await backend.chooseProject());
+async function openPath(path) {
+  return handleOpen(await backend.openProject(path));
+}
+export async function chooseProject() {
+  return handleOpen(await backend.chooseProject());
+}
 
 // initProject connects the buttons of the project and reads it again when the window gets the focus back.
 export function initProject() {
@@ -129,12 +133,12 @@ export function initProject() {
   listEvents.toggleGroup = toggleGroup;
   listEvents.chooseView = chooseListView;
   $("open").addEventListener("click", chooseProject);
-  $("reload").addEventListener("click", () => load());
-  $("create-example").addEventListener("click", async () => {
+  $("reload").addEventListener("click", function onReloadClick() { return load(); });
+  $("create-example").addEventListener("click", async function onCreateExampleClick() {
     const result = await backend.createExample(state.path);
     showMessage(result.err && result.err !== "exists" ? errorText(result.err, result.detail) : "");
     await load();
   });
   // The files may have changed while another program was in front.
-  window.addEventListener("focus", () => { if (state.path && !state.busy && !state.edit) { load(); refreshVars(); refreshChoices(); } });
+  window.addEventListener("focus", function onWindowFocus() { if (state.path && !state.busy && !state.edit) { load(); refreshVars(); refreshChoices(); } });
 }

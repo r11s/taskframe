@@ -4,7 +4,9 @@
 import { t } from "./i18n.js";
 import { agoParts } from "./model.js";
 
-export const $ = id => document.getElementById(id);
+export function $(id) {
+  return document.getElementById(id);
+}
 
 export function showMessage(text) {
   $("message").textContent = text;
@@ -22,7 +24,7 @@ export function noticeText(notice) {
   return `${label}: ${notice}`;
 }
 
-export const agoText = at => { const [key, n] = agoParts(Date.now() - at); return t(key, n); };
+export function agoText(at) { const [key, n] = agoParts(Date.now() - at); return t(key, n); }
 
 export function setView(name) {
   document.body.dataset.view = name;
@@ -41,12 +43,12 @@ export function askConfirm(title, text, yes, danger = false) {
   const dialog = $("ask");
   dialog.returnValue = "";
   dialog.showModal();
-  return new Promise(resolve => dialog.addEventListener("close", () => resolve(dialog.returnValue === "yes"), { once: true }));
+  return new Promise(function waitForClose(resolve) { return dialog.addEventListener("close", function onDialogClose() { return resolve(dialog.returnValue === "yes"); }, { once: true }); });
 }
 
 export function initUi() {
-  $("ask-ok").addEventListener("click", () => $("ask").close("yes"));
-  $("ask-cancel").addEventListener("click", () => $("ask").close("no"));
+  $("ask-ok").addEventListener("click", function onAskOkClick() { return $("ask").close("yes"); });
+  $("ask-cancel").addEventListener("click", function onAskCancelClick() { return $("ask").close("no"); });
 }
 
 // The texts of index.html: data-i18n="key" is the text of the element, data-i18n-title="key" its tooltip.

@@ -15,16 +15,16 @@ function statuses() {
 }
 
 // What the list tells when the person clicks in it; project.js says what happens then (this file draws only).
-export const listEvents = { select: () => {}, toggleGroup: () => {}, chooseView: () => {} };
+export const listEvents = { select: function doNothing() {}, toggleGroup: function doNothing() {}, chooseView: function doNothing() {} };
 
 // renderAll draws the list and the selected task again (the list: groups, marks, favorites).
 export function renderAll() {
   if (!state.info?.hasTasks) return;
   const shown = shownList();
-  const tabs = state.info.tasks.length > FAVORITES.max ? { view: shown.favorites ? "fav" : "all", onView: view => listEvents.chooseView(view) } : null;
+  const tabs = state.info.tasks.length > FAVORITES.max ? { view: shown.favorites ? "fav" : "all", onView: function onView(view) { return listEvents.chooseView(view); } } : null;
   const hint = shown.favorites && !shown.groups.length ? t("noFavorites", FAVORITES.max) : "";
   renderList($("list"), shown.groups, state.info.color, {
-    selected: state.selected, running: state.running, statuses: statuses(), onSelect: id => listEvents.select(id), open: shown.open, onToggle: name => listEvents.toggleGroup(name),
+    selected: state.selected, running: state.running, statuses: statuses(), onSelect: function onSelect(id) { return listEvents.select(id); }, open: shown.open, onToggle: function onToggle(name) { return listEvents.toggleGroup(name); },
     tabs, hint, colorOf: shown.favorites ? groupOf : null,
   });
   renderTask();
@@ -61,7 +61,7 @@ export function renderTask() {
       $("fields").hidden = true;
     } else {
       const values = valuesOf(task);
-      renderFields($("fields"), task.id, fieldsOf(task), values, (name, text) => { values[name] = text; });
+      renderFields($("fields"), task.id, fieldsOf(task), values, function storeValue(name, text) { values[name] = text; });
     }
   }
   setFieldsDisabled($("fields"), busy);
@@ -85,10 +85,10 @@ function renderFlow(task, flow) {
     return;
   }
   const steps = planOf(task);
-  const key = task.id + steps.map(step => step.id + JSON.stringify(fieldsOf(step))).join("|");
+  const key = task.id + steps.map(function mapStep(step) { return step.id + JSON.stringify(fieldsOf(step)); }).join("|");
   if (state.flowKey !== key) {
     state.flowKey = key;
-    renderSteps($("flow-steps"), steps.map(step => ({ task: step, color: groupOf(step), values: valuesOf(step) })));
+    renderSteps($("flow-steps"), steps.map(function mapStep(step) { return { task: step, color: groupOf(step), values: valuesOf(step) }; }));
   }
   setFieldsDisabled($("flow-steps"), state.busy);
   updateFlow();
@@ -98,7 +98,7 @@ function renderFlow(task, flow) {
 export function updateFlow() {
   const task = selectedTask();
   if (!task || !isFlow(task) || $("flow").hidden) return;
-  updateSteps($("flow-steps"), id => {
+  updateSteps($("flow-steps"), function stepLine(id) {
     const running = state.running === id;
     const status = taskState(id).status;
     const mark = markOf(status, running);
@@ -144,7 +144,7 @@ function renderOutput() {
   const task = selectedTask();
   if (!task) return;
   // Above the output: when the run that it shows began (for a flow: its first step).
-  const began = planOf(task).map(step => taskState(step.id).started).filter(ms => ms > 0);
+  const began = planOf(task).map(function mapStep(step) { return taskState(step.id).started; }).filter(function keepStart(start) { return start > 0; });
   const head = $("output-head");
   head.textContent = began.length ? formatStamp(Math.min(...began), language) : "";
   head.hidden = !began.length;
@@ -158,7 +158,7 @@ function renderOutput() {
   }
   output.classList.remove("empty");
   output.textContent = text;
-  if (stick || planOf(task).some(step => taskState(step.id).live)) output.scrollTop = output.scrollHeight;
+  if (stick || planOf(task).some(function someStep(step) { return taskState(step.id).live; })) output.scrollTop = output.scrollHeight;
 }
 
 // renderStatus shows how the selected task stands: running, how it ended and how long ago, or the step of a flow.
@@ -181,7 +181,7 @@ export function renderStatus() {
 // Output comes in small pieces: the page is drawn once per frame.
 export function repaintSoon() {
   if (state.repaint) return;
-  state.repaint = requestAnimationFrame(() => {
+  state.repaint = requestAnimationFrame(function repaintNow() {
     state.repaint = 0;
     renderOutput();
   });
@@ -189,5 +189,5 @@ export function repaintSoon() {
 
 export function initRender() {
   // "5 min ago" gets older.
-  setInterval(() => { if (state.info && !state.busy) { renderStatus(); updateFlow(); } }, 30000);
+  setInterval(function refreshStatus() { if (state.info && !state.busy) { renderStatus(); updateFlow(); } }, 30000);
 }

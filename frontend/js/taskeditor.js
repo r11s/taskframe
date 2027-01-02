@@ -10,7 +10,9 @@ import { emptyForm, fromText, sameData, slugify, toObject, toText, uniqueId, val
 import { $, askConfirm, errorText, setView, showMessage } from "./ui.js";
 import { problemText } from "./view.js";
 
-const editorText = () => (state.edit.tab === "json" ? state.edit.text : toText(state.edit.form));
+function editorText() {
+  return state.edit.tab === "json" ? state.edit.text : toText(state.edit.form);
+}
 
 function editorObject() {
   try { return JSON.parse(editorText()); } catch { return null; }
@@ -95,7 +97,7 @@ function scheduleEditorCheck() {
 function editorChanged() {
   const edit = state.edit;
   if (edit.isNew && !edit.idTouched && edit.tab === "form") { // the name follows the title until the person writes one
-    edit.id = edit.form.title.trim() ? uniqueId(slugify(edit.form.title), new Set(state.info.tasks.map(task => task.id))) : "";
+    edit.id = edit.form.title.trim() ? uniqueId(slugify(edit.form.title), new Set(state.info.tasks.map(function mapTask(task) { return task.id; }))) : "";
     const field = $("ed-id");
     if (field) field.value = edit.id;
   }
@@ -112,10 +114,10 @@ function drawEditor() {
   $("tab-form").setAttribute("aria-selected", String(edit.tab === "form"));
   $("tab-json").setAttribute("aria-selected", String(edit.tab === "json"));
   const env = {
-    groups: [...new Set(state.info.groups.map(group => group.name).filter(Boolean))],
-    tasks: state.info.tasks.filter(task => !isFlow(task) && task.id !== edit.id).map(task => ({ id: task.id, title: task.title })),
+    groups: [...new Set(state.info.groups.map(function mapGroup(group) { return group.name; }).filter(Boolean))],
+    tasks: state.info.tasks.filter(function keepTask(task) { return !isFlow(task) && task.id !== edit.id; }).map(function mapTask(task) { return { id: task.id, title: task.title }; }),
     changed: editorChanged,
-    rebuild: selector => { drawEditor(); if (selector) $("editor-body").querySelector(selector)?.focus(); editorChanged(); },
+    rebuild: function rebuild(selector) { drawEditor(); if (selector) $("editor-body").querySelector(selector)?.focus(); editorChanged(); },
   };
   renderEditorId($("editor-id"), edit, env);
   renderEditorBody($("editor-body"), edit, env);
@@ -240,11 +242,11 @@ async function deleteFromEditor() {
 
 // initEditor connects the buttons of the list and of the editor.
 export function initEditor() {
-  $("new-task").addEventListener("click", () => openEditor(null));
-  $("empty-new").addEventListener("click", () => openEditor(null));
-  $("edit-task").addEventListener("click", () => { if (state.selected) openEditor(state.selected); });
-  $("tab-form").addEventListener("click", () => switchEditorTab("form"));
-  $("tab-json").addEventListener("click", () => switchEditorTab("json"));
+  $("new-task").addEventListener("click", function onNewTaskClick() { return openEditor(null); });
+  $("empty-new").addEventListener("click", function onEmptyNewClick() { return openEditor(null); });
+  $("edit-task").addEventListener("click", function onEditTaskClick() { if (state.selected) openEditor(state.selected); });
+  $("tab-form").addEventListener("click", function onTabFormClick() { return switchEditorTab("form"); });
+  $("tab-json").addEventListener("click", function onTabJsonClick() { return switchEditorTab("json"); });
   $("editor-save").addEventListener("click", saveEditor);
   $("editor-cancel").addEventListener("click", cancelEditor);
   $("editor-delete").addEventListener("click", deleteFromEditor);

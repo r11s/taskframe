@@ -490,8 +490,9 @@ export const texts = {
   },
 };
 
-const systemLanguage = () =>
-  (((typeof navigator === "undefined" ? "" : navigator.language) || "en").toLowerCase().startsWith("de") ? "de" : "en");
+function systemLanguage() {
+  return ((typeof navigator === "undefined" ? "" : navigator.language) || "en").toLowerCase().startsWith("de") ? "de" : "en";
+}
 
 export let language = systemLanguage();
 
@@ -502,8 +503,10 @@ export function setLanguage(choice) {
 // t(key, ...args): the text in the language; {0}, {1} are the arguments. An unknown key is shown as it is.
 export function t(key, ...args) {
   const text = texts[language][key] ?? texts.en[key] ?? key;
-  return text.replace(/\{(\d+)\}/g, (match, i) => (args[i] !== undefined ? String(args[i]) : match));
+  return text.replace(/\{(\d+)\}/g, function replaceMatch(match, i) { return args[i] !== undefined ? String(args[i]) : match; });
 }
 
 // The decimal sign of the language for durations.
-export const decimalSign = () => (language === "de" ? "," : ".");
+export function decimalSign() {
+  return language === "de" ? "," : ".";
+}

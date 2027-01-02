@@ -31,7 +31,9 @@ export function setProjectColors(color) {
 }
 
 // groupVars are the colors of a group as style values.
-export const groupVars = color => ({ "--group": color, "--group-text": textOn(color) });
+export function groupVars(color) {
+  return { "--group": color, "--group-text": textOn(color) };
+}
 
 function setVars(node, vars) {
   for (const [name, value] of Object.entries(vars)) node.style.setProperty(name, value);
@@ -51,7 +53,7 @@ export function renderList(container, groups, projectColor, options) {
     for (const view of ["fav", "all"]) {
       const tab = element("button", { type: "button", className: "list-tab", role: "tab", dataset: { view }, title: t(view === "fav" ? "viewFavTip" : "viewAllTip") }, t(view === "fav" ? "viewFav" : "viewAll"));
       tab.setAttribute("aria-selected", String(options.tabs.view === view));
-      tab.addEventListener("click", () => options.tabs.onView(view));
+      tab.addEventListener("click", function onTabClick() { return options.tabs.onView(view); });
       tabs.append(tab);
     }
     container.append(tabs);
@@ -64,17 +66,17 @@ export function renderList(container, groups, projectColor, options) {
     const hidden = isHidden(group, options.open);
     const own = options.open.get(group.name) !== false;
     if (group.name !== "" && !(group.parent && options.open.get(group.parent) === false)) {
-      const inside = groups.filter(g => g.name === group.name || g.parent === group.name).flatMap(g => g.tasks);
+      const inside = groups.filter(function keepRelated(other) { return other.name === group.name || other.parent === group.name; }).flatMap(function flatMapMember(member) { return member.tasks; });
       const mark = own ? "" : closedMark(inside, options.statuses, options.running);
       const head = element("button", {
         type: "button",
-        className: classes("group-head", { sub: group.level, closed: !own, "holds-selected": !own && inside.some(task => task.id === options.selected) }),
+        className: classes("group-head", { sub: group.level, closed: !own, "holds-selected": !own && inside.some(function someTask(task) { return task.id === options.selected; }) }),
         title: t(own ? "closeGroup" : "openGroup"),
         dataset: { group: group.name },
       }, element("span", { className: "chevron" }, own ? "▾" : "▸"), element("span", { className: "group-title" }, title), element("span", { className: `mark ${mark}` }, MARKS[mark] || ""));
       head.setAttribute("aria-expanded", String(own));
       setVars(head, groupVars(color));
-      head.addEventListener("click", () => options.onToggle(group.name));
+      head.addEventListener("click", function onHeadClick() { return options.onToggle(group.name); });
       container.append(head);
     } else if (group.name === "" && !onlyLoose) {
       const head = element("div", { className: "group-head plain", role: "presentation" }, title);
@@ -93,7 +95,7 @@ export function renderList(container, groups, projectColor, options) {
       }, element("span", { className: "item-title" }, task.title), element("span", { className: `mark ${mark}` }, MARKS[mark] || ""));
       item.setAttribute("aria-current", String(task.id === options.selected));
       setVars(item, groupVars(options.colorOf?.(task) || color));
-      item.addEventListener("click", () => options.onSelect(task.id));
+      item.addEventListener("click", function onItemClick() { return options.onSelect(task.id); });
       container.append(item);
     }
   }
@@ -104,9 +106,10 @@ export function renderList(container, groups, projectColor, options) {
 export function renderSteps(container, steps) {
   container.replaceChildren();
   container.setAttribute("aria-label", t("stepsLabel"));
-  steps.forEach(({ task, color, values }, index) => {
+  // eachStep builds one step of the flow: its head with the title and the mark, and its own inputs.
+  steps.forEach(function eachStep({ task, color, values }, index) {
     const fields = element("div", { className: "step-fields" });
-    renderFields(fields, task.id, task.fields ?? [], values, (name, text) => { values[name] = text; });
+    renderFields(fields, task.id, task.fields ?? [], values, function storeValue(name, text) { values[name] = text; });
     const head = element("div", { className: "step-head" },
       element("span", { className: "mark" }),
       element("span", { className: "step-no" }, String(index + 1)),
@@ -131,7 +134,9 @@ export function updateSteps(container, info) {
 }
 
 // fieldId is the id of the input of a field of a task, so that its label and the window can find it.
-export const fieldId = (task, name) => `field-${task}-${name}`;
+export function fieldId(task, name) {
+  return `field-${task}-${name}`;
+}
 
 // renderFields makes the inputs of a task: a line for each field, a text input or a list of choices. values (name ->
 // text) gives what stands in the inputs; onChange(name, text) says what the person typed. task is the id of the task.
@@ -147,7 +152,7 @@ export function renderFields(container, task, fields, values, onChange) {
         // a list that a command makes and that is not there (yet): the person sees why
         input = element("select", { id: fieldId(task, field.name), disabled: true, dataset: { empty: "true" } }, element("option", { value: "" }, t(field.choicesNote === "untrusted" ? "choicesUntrusted" : field.choicesNote ? "choicesNone" : "choicesWait")));
       } else {
-        input = element("select", { id: fieldId(task, field.name) }, options.map(option => element("option", { value: option }, option)));
+        input = element("select", { id: fieldId(task, field.name) }, options.map(function mapOption(option) { return element("option", { value: option }, option); }));
         input.value = values[field.name] ?? field.default;
       }
     } else {
@@ -157,7 +162,7 @@ export function renderFields(container, task, fields, values, onChange) {
       });
     }
     if (field.required) input.setAttribute("aria-required", "true");
-    input.addEventListener("input", () => onChange(field.name, input.value));
+    input.addEventListener("input", function onInputInput() { return onChange(field.name, input.value); });
     const label = element("label", { htmlFor: fieldId(task, field.name) }, field.label || field.name, field.required && element("span", { className: "req", title: t("required") }, " *"));
     container.append(element("div", { className: "field" }, label, input));
   }
@@ -190,21 +195,23 @@ export function renderRecent(list, entries, onOpen) {
     const swatch = element("span", { className: "swatch" });
     swatch.style.background = entry.color;
     const button = element("button", { type: "button", title: entry.path }, swatch, element("span", { className: "recent-name" }, entry.name), element("span", { className: "recent-path" }, entry.path));
-    button.addEventListener("click", () => onOpen(entry.path));
+    button.addEventListener("click", function onButtonClick() { return onOpen(entry.path); });
     list.append(element("li", {}, button));
   }
 }
 
 // statusLine is the text and the class of the state of a task. now: the milliseconds a running task has run.
 export function statusLine(status, elapsed) {
-  const dur = ms => formatDuration(ms, decimalSign());
+  function duration(millis) {
+    return formatDuration(millis, decimalSign());
+  }
   if (!status) return { text: t("statusIdle"), cls: "" };
   switch (status.kind) {
-    case "running": return { text: t("statusRunning", dur(elapsed)), cls: "" };
+    case "running": return { text: t("statusRunning", duration(elapsed)), cls: "" };
     case "cancelling": return { text: t("cancelling"), cls: "" };
-    case "done": return { text: t("statusDone", dur(status.ms)), cls: "done" };
-    case "failed": return { text: t("statusFailed", status.code, dur(status.ms)), cls: "failed" };
-    case "cancelled": return { text: t("statusCancelled", dur(status.ms)), cls: "" };
+    case "done": return { text: t("statusDone", duration(status.ms)), cls: "done" };
+    case "failed": return { text: t("statusFailed", status.code, duration(status.ms)), cls: "failed" };
+    case "cancelled": return { text: t("statusCancelled", duration(status.ms)), cls: "" };
     case "startFailed": return { text: t("statusNotStarted"), cls: "failed" };
     default: return { text: t("statusIdle"), cls: "" };
   }
@@ -223,7 +230,7 @@ export function renderToolchains(container, list, selected, lang, onPick) {
   container.replaceChildren();
   for (const entry of list) {
     const input = element("input", { type: "radio", name: "tc", value: entry.id, checked: entry.id === selected, disabled: !!entry.problem });
-    input.addEventListener("change", () => onPick(entry.id));
+    input.addEventListener("change", function onInputChange() { return onPick(entry.id); });
     const name = tcText(entry.name, lang) || entry.id;
     container.append(element("label", { className: classes("tc-choice", { bad: entry.problem }) }, input,
       element("span", { className: "tc-name" }, name),
@@ -249,7 +256,7 @@ export function renderMakeTasks(container, tasks, chosen, implied, onToggle) {
       const usable = !task.problem;
       const locked = implied.has(task.id);
       const input = element("input", { type: "checkbox", checked: usable && (chosen.has(task.id) || locked), disabled: !usable || locked, dataset: { id: task.id } });
-      input.addEventListener("change", () => onToggle(task.id, input.checked));
+      input.addEventListener("change", function onInputChange() { return onToggle(task.id, input.checked); });
       const flow = (task.steps ?? []).length > 0;
       const kind = usable ? "new" : "problem";
       const steps = flow ? task.steps.join(" → ") : "";
@@ -276,7 +283,7 @@ export function renderToolchainPlan(container, plan, chosen, onToggle) {
       const usable = item.status === "new" && !item.problem;
       const locked = implied.has(item.id);
       const input = element("input", { type: "checkbox", checked: effective.has(item.id), disabled: !usable || locked, dataset: { id: item.id } });
-      input.addEventListener("change", () => onToggle(item.id, input.checked));
+      input.addEventListener("change", function onInputChange() { return onToggle(item.id, input.checked); });
       const state = item.problem ? t("tcStatus_problem") : t(`tcStatus_${item.status}`);
       const steps = item.flow ? tcSteps(plan, item).join(" → ") : "";
       const what = item.flow ? `▶ ${steps}` : item.command;

@@ -2,7 +2,9 @@
 // and no Go in here (tested with Node). What the form does not know (anything new) is kept in "extra" (and, for a
 // field, in its own "extra") and written back unchanged, so editing a task never loses a part of it.
 
-const clean = words => words.filter(word => word !== "");
+function clean(words) {
+  return words.filter(function keepWord(word) { return word !== ""; });
+}
 
 export const SYSTEMS = ["windows", "linux", "darwin", "default"];
 
@@ -12,13 +14,15 @@ const KEYS = ["title", "description", "group", "order", "auto", "command", "step
 // The keys of a field in the order the files have them, and the ones the form can show (the rest stays in extra).
 const FIELD_KEYS = ["name", "label", "type", "default", "placeholder", "required", "secret", "options", "optionsFrom", "pattern"];
 
-export const emptyField = () => ({
+export function emptyField() {
+  return {
   name: "", label: "", type: "text", default: "", placeholder: "", required: false, secret: false, pattern: "",
   hadType: true, // a text field that had no "type" in the file gets none when it is written back
   source: "list", // for a choice: "list" (options) or "command" (optionsFrom)
   options: [""], optionsFrom: [""],
   extra: [], // [[key, value]] of the keys of this field that the form does not know
-});
+};
+}
 
 // emptyForm: the form of a new task, every field at its start value.
 export function emptyForm() {
@@ -32,8 +36,12 @@ export function emptyForm() {
   };
 }
 
-const isStrings = value => Array.isArray(value) && value.every(item => typeof item === "string");
-const pathList = value => (typeof value === "string" ? [value] : isStrings(value) ? value : null);
+function isStrings(value) {
+  return Array.isArray(value) && value.every(function everyItem(item) { return typeof item === "string"; });
+}
+function pathList(value) {
+  return typeof value === "string" ? [value] : isStrings(value) ? value : null;
+}
 
 // fromObject makes the form from the parsed task.json. The answer is { form } or { error } (a text for the person)
 // when something in the file has a shape that the form can not show; then the JSON tab is the way.
@@ -153,7 +161,7 @@ function fieldsFromValue(value) {
 // fieldToObject makes the object of one field for task.json (what does not apply to its type is left out).
 function fieldToObject(field) {
   const out = {};
-  const put = (key, value) => { if (value !== "" && value !== undefined) out[key] = value; };
+  function put(key, value) { if (value !== "" && value !== undefined) out[key] = value; }
   put("name", field.name);
   put("label", field.label);
   if (field.type !== "text" || field.hadType) out.type = field.type;
@@ -179,7 +187,9 @@ function fieldToObject(field) {
 }
 
 // okCodesToValue: "1, 2" -> [1, 2]; a word that is no whole number stays as text, so that the check says what is wrong.
-export const okCodesToValue = text => text.split(/[\s,;]+/).filter(Boolean).map(word => (/^-?\d+$/.test(word) ? Number.parseInt(word, 10) : word));
+export function okCodesToValue(text) {
+  return text.split(/[\s,;]+/).filter(Boolean).map(function mapWord(word) { return /^-?\d+$/.test(word) ? Number.parseInt(word, 10) : word; });
+}
 
 // fromText parses a text and makes the form: { form } or { error }.
 export function fromText(text) {
@@ -196,7 +206,7 @@ export function toObject(form) {
   if (form.group.trim() !== "") known.group = form.group.trim();
   const order = Number.parseInt(form.order, 10);
   if (Number.isInteger(order) && (order !== 0 || form.hadOrder)) known.order = order;
-  const extraKeys = new Set(form.extra.map(([key]) => key));
+  const extraKeys = new Set(form.extra.map(function mapKey([key]) { return key; }));
   if (form.kind === "flow") {
     known.steps = clean(form.steps);
   } else {
@@ -222,39 +232,43 @@ export function toObject(form) {
     if (codes.length) known.okCodes = codes;
   }
   const when = {};
-  if (form.exists.some(p => p !== "")) when.exists = form.exists.filter(p => p !== "");
-  if (form.missing.some(p => p !== "")) when.missing = form.missing.filter(p => p !== "");
+  if (form.exists.some(function someExist(exist) { return exist !== ""; })) when.exists = form.exists.filter(function keepExist(exist) { return exist !== ""; });
+  if (form.missing.some(function somePath(path) { return path !== ""; })) when.missing = form.missing.filter(function keepPath(path) { return path !== ""; });
   if (Object.keys(when).length) known.when = when;
   const out = {};
   for (const key of KEYS) {
     if (key in known) out[key] = known[key];
-    else if (extraKeys.has(key)) out[key] = form.extra.find(([k]) => k === key)[1];
+    else if (extraKeys.has(key)) out[key] = form.extra.find(function findK([k]) { return k === key; })[1];
   }
   for (const [key, value] of form.extra) if (!(key in out)) out[key] = value;
   return out;
 }
 
-export const toText = form => JSON.stringify(toObject(form));
+export function toText(form) {
+  return JSON.stringify(toObject(form));
+}
 
 // sameData: do two values say the same, whatever the order of the keys?
 export function sameData(first, second) {
-  const norm = value => {
+  function norm(value) {
     if (Array.isArray(value)) return value.map(norm);
-    if (value && typeof value === "object") return Object.fromEntries(Object.keys(value).sort().map(k => [k, norm(value[k])]));
+    if (value && typeof value === "object") return Object.fromEntries(Object.keys(value).sort().map(function mapK(k) { return [k, norm(value[k])]; }));
     return value;
-  };
+  }
   return JSON.stringify(norm(first)) === JSON.stringify(norm(second));
 }
 
 // slugify makes a task name from a title: "Mein Test (neu)" -> "mein-test-neu".
 export function slugify(title) {
   const map = { ä: "ae", ö: "oe", ü: "ue", ß: "ss", é: "e", è: "e", à: "a", á: "a", ñ: "n", ç: "c" };
-  const text = String(title).toLowerCase().replace(/[äöüßéèàáñç]/g, c => map[c]).replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40).replace(/-+$/g, "");
+  const text = String(title).toLowerCase().replace(/[äöüßéèàáñç]/g, function replaceLetter(letter) { return map[letter]; }).replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40).replace(/-+$/g, "");
   return text || "task";
 }
 
 // A task name: the same rule as in Go (a folder of .tasks).
-export const validId = id => /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(id);
+export function validId(id) {
+  return /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(id);
+}
 
 // uniqueId: a name that no task has yet (slug, slug-2, slug-3 ...).
 export function uniqueId(base, taken) {
@@ -273,7 +287,11 @@ export function move(list, i, delta) {
 }
 
 // withoutIndex: a copy of the list without the item at i.
-export const withoutIndex = (list, i) => list.filter((_, k) => k !== i);
+export function withoutIndex(list, i) {
+  return list.filter(function keepOthers(item, k) { return k !== i; });
+}
 
 // extraKeys: the names of the keys that the form keeps without showing them.
-export const extraKeys = form => form.extra.map(([key]) => key);
+export function extraKeys(form) {
+  return form.extra.map(function mapKey([key]) { return key; });
+}

@@ -6,9 +6,11 @@
 // Every group has: name (the whole name, like "Git/Commit"), title (the last part), parent, level (0 or 1), color,
 // collapsed (closed at the start), tasks.
 export function groupTasks(tasks, groups) {
-  const known = new Map(groups.map(g => [g.name, {
-    name: g.name, title: g.title ?? g.name, parent: g.parent ?? "", level: g.parent ? 1 : 0, color: g.color, collapsed: g.collapsed === true, tasks: [],
-  }]));
+  const known = new Map(groups.map(function mapGroup(group) {
+    return [group.name, {
+    name: group.name, title: group.title ?? group.name, parent: group.parent ?? "", level: group.parent ? 1 : 0, color: group.color, collapsed: group.collapsed === true, tasks: [],
+  }];
+  }));
   const loose = { name: "", title: "", parent: "", level: 0, color: "", tasks: [] };
   for (const task of tasks) {
     const target = task.group === "" ? loose : known.get(task.group);
@@ -16,7 +18,7 @@ export function groupTasks(tasks, groups) {
     else loose.tasks.push(task);
   }
   const all = [loose, ...known.values()];
-  return all.filter(g => g.tasks.length > 0 || all.some(c => c.parent === g.name && c.tasks.length > 0));
+  return all.filter(function keepGroup(group) { return group.tasks.length > 0 || all.some(function someChild(child) { return child.parent === group.name && child.tasks.length > 0; }); });
 }
 
 // openGroups: for every group whether it is open. What the person chose (saved: { name: true|false }) counts,
@@ -28,18 +30,22 @@ export function openGroups(groups, saved) {
 }
 
 // isHidden: the tasks of a group are not in the list when the group, or the group it is inside, is closed.
-export const isHidden = (group, open) => open.get(group.name) === false || (!!group.parent && open.get(group.parent) === false);
+export function isHidden(group, open) {
+  return open.get(group.name) === false || (!!group.parent && open.get(group.parent) === false);
+}
 
 // visibleTasks: the tasks that the list shows, in its order (for the arrow keys).
-export const visibleTasks = (groups, open) => groups.filter(g => !isHidden(g, open)).flatMap(g => g.tasks);
+export function visibleTasks(groups, open) {
+  return groups.filter(function keepGroup(group) { return !isHidden(group, open); }).flatMap(function flatMapGroup(group) { return group.tasks; });
+}
 
 // neighbourVisible: the task that an arrow key reaches (delta -1 or +1) when closed groups are skipped. The selected
 // task may itself be in a closed group; then the next visible one in that direction counts. The same one at the ends.
 export function neighbourVisible(groups, open, current, delta) {
-  const all = groups.flatMap(g => g.tasks.map(task => ({ id: task.id, shown: !isHidden(g, open) })));
-  const visible = all.filter(x => x.shown);
+  const all = groups.flatMap(function flatMapGroup(group) { return group.tasks.map(function mapTask(task) { return { id: task.id, shown: !isHidden(group, open) }; }); });
+  const visible = all.filter(function keepX(x) { return x.shown; });
   if (!visible.length) return current;
-  const at = all.findIndex(x => x.id === current);
+  const at = all.findIndex(function findIndexX(x) { return x.id === current; });
   if (at < 0) return visible[0].id;
   for (let i = at + delta; i >= 0 && i < all.length; i += delta) if (all[i].shown) return all[i].id;
   return all[at].shown ? current : visible[delta > 0 ? visible.length - 1 : 0].id;
@@ -48,21 +54,23 @@ export function neighbourVisible(groups, open, current, delta) {
 // closedMark: what the head of a closed group shows of its tasks: "running", "fail" or "" (nothing to report); the names of marks.
 // statuses: id -> status of the last run; tasks: the tasks of the group and of the groups inside it.
 export function closedMark(tasks, statuses, running) {
-  if (tasks.some(task => task.id === running)) return "running";
-  if (tasks.some(task => statuses[task.id]?.kind === "failed")) return "fail";
+  if (tasks.some(function someTask(task) { return task.id === running; })) return "running";
+  if (tasks.some(function someTask(task) { return statuses[task.id]?.kind === "failed"; })) return "fail";
   return "";
 }
 
 // pickTask: the task that is selected after loading: the one that was selected before, else the first one
 // that can run, else the first.
 export function pickTask(tasks, wanted) {
-  if (tasks.some(t => t.id === wanted)) return wanted;
-  const first = tasks.find(t => !t.problem) ?? tasks[0];
+  if (tasks.some(function someTask(t) { return t.id === wanted; })) return wanted;
+  const first = tasks.find(function findTask(t) { return !t.problem; }) ?? tasks[0];
   return first ? first.id : "";
 }
 
 // visualOrder: the tasks as the list shows them (by group), for the arrow keys.
-export const visualOrder = groups => groups.flatMap(group => group.tasks);
+export function visualOrder(groups) {
+  return groups.flatMap(function flatMapGroup(group) { return group.tasks; });
+}
 
 // formatDuration: "340 ms", "3.4 s", "12 s", "1 min 5 s", "1 h 2 min". decimal: "." or ",".
 export function formatDuration(millis, decimal = ".") {
@@ -97,15 +105,15 @@ export const FAVORITES = { max: 5 }; // at most 5 tasks
 // there are more than rules.max; the same number: the one started last. The answer is sorted by title (not by the
 // count): which tasks are in it changes now and then, but the order stays something the person can find a task by. The answer is in the order of tasks, so that the list does not jump about.
 export function favoriteTasks(tasks, usage, rules = FAVORITES) {
-  const eligible = new Map(tasks.filter(task => !task.auto && !task.problem).map(task => [task.id, task]));
+  const eligible = new Map(tasks.filter(function keepTask(task) { return !task.auto && !task.problem; }).map(function mapTask(task) { return [task.id, task]; }));
   const best = (Array.isArray(usage) ? usage : [])
-    .filter(u => u && eligible.has(u.task) && Number.isFinite(u.count) && u.count >= 1)
-    .map(u => ({ id: u.task, count: u.count, last: Number.isFinite(u.last) ? u.last : 0 }))
-    .sort((a, b) => b.count - a.count || b.last - a.last)
+    .filter(function keepEntry(entry) { return entry && eligible.has(entry.task) && Number.isFinite(entry.count) && entry.count >= 1; })
+    .map(function mapEntry(entry) { return { id: entry.task, count: entry.count, last: Number.isFinite(entry.last) ? entry.last : 0 }; })
+    .sort(function compareItems(left, right) { return right.count - left.count || right.last - left.last; })
     .slice(0, rules.max);
-  const ids = new Set(best.map(e => e.id));
+  const ids = new Set(best.map(function mapBest(entry) { return entry.id; }));
   const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
-  return tasks.filter(task => ids.has(task.id)).sort((a, b) => collator.compare(a.title, b.title) || (a.id < b.id ? -1 : 1));
+  return tasks.filter(function keepTask(task) { return ids.has(task.id); }).sort(function compareItems(left, right) { return collator.compare(left.title, right.title) || (left.id < right.id ? -1 : 1); });
 }
 
 // statusOf is the state of a task or flow from how Go says it ended: { kind, code, ms, at }. Go works this out once, for the
@@ -152,14 +160,14 @@ function secretItem(field) {
 // a value with blanks in quotes. (For the person to read; Go runs the words as they are.) A secret field is not in the
 // command; the line says only which variable carries it: [TASKFRAME_SECRET_PASS=**********].
 export function showCommand(command, values = {}, fields = []) {
-  const shown = command.replace(/\{([A-Za-z][A-Za-z0-9_]*)\}/g, (whole, name) => {
+  const shown = command.replace(/\{([A-Za-z][A-Za-z0-9_]*)\}/g, function replaceWhole(whole, name) {
     if (!Object.hasOwn(values, name)) return whole;
     const value = String(values[name]);
     if (value !== "" && !/[\s"]/.test(value)) return value;
     const escaped = value.replaceAll('"', '\\"');
     return `"${escaped}"`;
   });
-  const secrets = fields.filter(field => field.secret).map(secretItem);
+  const secrets = fields.filter(function keepField(field) { return field.secret; }).map(secretItem);
   const list = secrets.join(" ");
   return secrets.length ? `${shown}  [${list}]` : shown;
 }
@@ -176,7 +184,9 @@ export function markOf(status, running) {
 export function formatStamp(millis, language = "en") {
   if (!(millis > 0)) return "";
   const date = new Date(millis);
-  const two = n => String(n).padStart(2, "0");
+  function two(n) {
+    return String(n).padStart(2, "0");
+  }
   const year = date.getFullYear();
   const month = two(date.getMonth() + 1);
   const dayOfMonth = two(date.getDate());
@@ -189,7 +199,9 @@ export function formatStamp(millis, language = "en") {
 
 // autoDue: a task that starts by itself (auto) runs when it is selected, unless it ended less than minAge ms ago:
 // then the output of that run is still good. status: the last result of the task or null.
-export const autoDue = (status, now = Date.now(), minAge = 5000) => !status || !(status.at > 0) || now - status.at >= minAge;
+export function autoDue(status, now = Date.now(), minAge = 5000) {
+  return !status || !(status.at > 0) || now - status.at >= minAge;
+}
 
 // projectUrl: the address a window loads for a project.
 export function projectUrl(path) {
@@ -207,7 +219,7 @@ export function projectOfSearch(search) {
 // no double blank and none at the ends).
 export function fillVariables(text, vars) {
   let filled = false;
-  const out = String(text ?? "").replace(/\{([a-z][a-z.]*)\}/g, (whole, name) => {
+  const out = String(text ?? "").replace(/\{([a-z][a-z.]*)\}/g, function replaceWhole(whole, name) {
     if (!vars || !Object.hasOwn(vars, name)) return whole;
     filled = true;
     return vars[name];
@@ -216,15 +228,20 @@ export function fillVariables(text, vars) {
 }
 
 // hasVariables: does a text have a {name} in it?
-export const hasVariables = text => /\{[a-z][a-z.]*\}/.test(String(text ?? ""));
+export function hasVariables(text) {
+  return /\{[a-z][a-z.]*\}/.test(String(text ?? ""));
+}
 
 // defaultValues: the values of the fields of a task before the person types anything (variables filled in).
-export const defaultValues = (fields, vars) => Object.fromEntries(fields.map(f => [f.name, fillVariables(f.default ?? "", vars)]));
+export function defaultValues(fields, vars) {
+  return Object.fromEntries(fields.map(function mapField(field) { return [field.name, fillVariables(field.default ?? "", vars)]; }));
+}
 
 // firstMissing: the first field that needs something and has nothing: a required text field, or a choice from a list
 // that a command makes when the list is empty. Other choices always have a value.
-export const firstMissing = (fields, values) =>
-  fields.find(f => String(values[f.name] ?? "").trim() === "" && (f.type === "choice" ? f.optionsFrom?.length > 0 : f.required)) ?? null;
+export function firstMissing(fields, values) {
+  return fields.find(function findField(field) { return String(values[field.name] ?? "").trim() === "" && (field.type === "choice" ? field.optionsFrom?.length > 0 : field.required); }) ?? null;
+}
 
 // --- Toolchains (the dialog "Add a toolchain") ---
 // A plan is what Go says: { items: [{ id, title, description, group, flow, steps, command, problem, status
@@ -232,17 +249,23 @@ export const firstMissing = (fields, values) =>
 // "chosen" is the set of ids that the person ticked.
 
 // tcText: a text of a toolchain in the language, else English, else "".
-export const tcText = (texts, lang) => (texts && (texts[lang] || texts.en)) || "";
+export function tcText(texts, lang) {
+  return (texts && (texts[lang] || texts.en)) || "";
+}
 
 // tcUsable: can this task of a toolchain be added (it is new, and it works on this system)?
-const tcUsable = item => item.status === "new" && !item.problem;
+function tcUsable(item) {
+  return item.status === "new" && !item.problem;
+}
 
 // tcDefaultChosen: at first all new tasks are ticked.
-export const tcDefaultChosen = plan => new Set(plan.items.filter(tcUsable).map(item => item.id));
+export function tcDefaultChosen(plan) {
+  return new Set(plan.items.filter(tcUsable).map(function mapItem(item) { return item.id; }));
+}
 
 // tcImplied: the tasks that a ticked flow brings along (they are added even when not ticked themselves).
 export function tcImplied(plan, chosen) {
-  const byId = new Map(plan.items.map(item => [item.id, item]));
+  const byId = new Map(plan.items.map(function mapItem(item) { return [item.id, item]; }));
   const out = new Set();
   for (const id of chosen) {
     const item = byId.get(id);
@@ -253,8 +276,8 @@ export function tcImplied(plan, chosen) {
 
 // tcEffective: everything that would be added: the ticked tasks and what the flows among them bring.
 export function tcEffective(plan, chosen) {
-  const usable = new Set(plan.items.filter(tcUsable).map(item => item.id));
-  const out = new Set([...chosen].filter(id => usable.has(id)));
+  const usable = new Set(plan.items.filter(tcUsable).map(function mapItem(item) { return item.id; }));
+  const out = new Set([...chosen].filter(function keepId(id) { return usable.has(id); }));
   for (const id of tcImplied(plan, chosen)) if (usable.has(id)) out.add(id);
   return out;
 }
@@ -268,13 +291,15 @@ export function tcToggle(chosen, id, ticked) {
 }
 
 // tcAddIds: the ids to send to Go, in the order of the plan.
-export const tcAddIds = (plan, chosen) => plan.items.filter(item => tcEffective(plan, chosen).has(item.id)).map(item => item.id);
+export function tcAddIds(plan, chosen) {
+  return plan.items.filter(function keepItem(item) { return tcEffective(plan, chosen).has(item.id); }).map(function mapItem(item) { return item.id; });
+}
 
 // tcGroups: the tasks of the plan by group, in the order of the plan.
 export function tcGroups(plan) {
   const groups = [];
   for (const item of plan.items) {
-    let group = groups.find(g => g.name === item.group);
+    let group = groups.find(function findGroup(candidate) { return candidate.name === item.group; });
     if (!group) {
       group = { name: item.group, items: [] };
       groups.push(group);
@@ -286,34 +311,40 @@ export function tcGroups(plan) {
 
 // tcCounts: how many tasks would be added, are there already (same), or are there in another form (different).
 export function tcCounts(plan, chosen) {
-  const count = status => plan.items.filter(item => item.status === status).length;
+  function count(status) {
+    return plan.items.filter(function keepItem(item) { return item.status === status; }).length;
+  }
   return { add: tcEffective(plan, chosen).size, same: count("same"), different: count("different") };
 }
 
 // tcSteps: the titles of the steps of a flow, in order (an id that the plan does not know is shown as it is).
 export function tcSteps(plan, item) {
-  const byId = new Map(plan.items.map(i => [i.id, i]));
-  return (item.steps ?? []).map(id => byId.get(id)?.title ?? id);
+  const byId = new Map(plan.items.map(function mapItem(i) { return [i.id, i]; }));
+  return (item.steps ?? []).map(function mapId(id) { return byId.get(id)?.title ?? id; });
 }
 
 // --- Making an own toolchain from the tasks of a project (the dialog "Make a toolchain") ---
 // tasks: [{ id, title, group, steps, problem }] as the window has them; chosen: Set of the ticked ids.
 
 // mkUsable: a task with a problem is not taken into a toolchain (the toolchain would not work).
-const mkUsable = task => !task.problem;
+function mkUsable(task) {
+  return !task.problem;
+}
 
 // mkDefaultChosen: at first all tasks that work are ticked.
-export const mkDefaultChosen = tasks => new Set(tasks.filter(mkUsable).map(task => task.id));
+export function mkDefaultChosen(tasks) {
+  return new Set(tasks.filter(mkUsable).map(function mapTask(task) { return task.id; }));
+}
 
 // mkImplied: the tasks that the ticked flows run, also those of flows among them (they come along).
 export function mkImplied(tasks, chosen) {
-  const byId = new Map(tasks.map(task => [task.id, task]));
+  const byId = new Map(tasks.map(function mapTask(task) { return [task.id, task]; }));
   const out = new Set();
-  const visit = id => {
+  function visit(id) {
     for (const step of byId.get(id)?.steps ?? []) {
       if (!out.has(step)) { out.add(step); visit(step); }
     }
-  };
+  }
   for (const id of chosen) visit(id);
   return out;
 }
@@ -321,5 +352,5 @@ export function mkImplied(tasks, chosen) {
 // mkIds: what goes to Go, in the order of the list: the ticked tasks and what their flows run.
 export function mkIds(tasks, chosen) {
   const implied = mkImplied(tasks, chosen);
-  return tasks.filter(task => mkUsable(task) && (chosen.has(task.id) || implied.has(task.id))).map(task => task.id);
+  return tasks.filter(function keepTask(task) { return mkUsable(task) && (chosen.has(task.id) || implied.has(task.id)); }).map(function mapTask(task) { return task.id; });
 }

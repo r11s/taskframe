@@ -2,7 +2,7 @@
 // the inputs of each task. Other files read and change it; only they draw (render.js) and talk to Go (data.js, run.js).
 
 import { defaultValues } from "./model.js";
-import { OutputBuffer } from "./output.js";
+import { createOutputBuffer } from "./output.js";
 
 export const state = {
   path: "",          // the project of this window ("" for the start view)
@@ -21,7 +21,7 @@ export const state = {
   startedAt: 0,
   usage: [],         // how often the person started each task (backend.usage): the favorites come from it
   listView: "",      // "fav", "all" or "" (not chosen yet: the favorites if there are any)
-  tasks: new Map(),  // id -> { out, live (OutputBuffers), status, values (the inputs), shown (the command as it ran), restored (the status is
+  tasks: new Map(),  // id -> { out, live (output buffers), status, values (the inputs), shown (the command as it ran), restored (the status is
   // from an earlier start of the program: there is no output) }
   vars: {},          // the values of the variables for the defaults ({date} ...)
   choices: {},       // the lists that commands made: choiceKey -> { options, default, err }
@@ -33,19 +33,23 @@ export const state = {
   repaint: 0,
 };
 
-export const taskState = id => {
-  if (!state.tasks.has(id)) state.tasks.set(id, { out: new OutputBuffer(), live: null, status: null, values: null, shown: "", started: 0, restored: false });
+export function taskState(id) {
+  if (!state.tasks.has(id)) state.tasks.set(id, { out: createOutputBuffer(), live: null, status: null, values: null, shown: "", started: 0, restored: false });
   return state.tasks.get(id);
-};
+}
 
-export const choiceKey = (id, name) => `${id}\u0000${name}`;
+export function choiceKey(id, name) {
+  return `${id}\u0000${name}`;
+}
 
 // The fields of a task as the window shows them: a choice with a list made by a command gets the list it has now.
-export const fieldsOf = task => (task.fields ?? []).map(field => {
+export function fieldsOf(task) {
+  return (task.fields ?? []).map(function mapField(field) {
   if (!field.optionsFrom?.length) return field;
   const choice = state.choices[choiceKey(task.id, field.name)];
   return { ...field, options: choice?.options ?? [], default: choice?.default ?? "", choicesNote: choice ? (choice.err || "none") : "" };
 });
+}
 
 // The inputs of a task: what the person typed, completed with the defaults of fields that have none yet. Defaults may
 // have variables ({date}, {git.files}); taskData.defaults remembers what a default was when it was filled in, so the window
@@ -63,20 +67,38 @@ export function valuesOf(task) {
   return taskData.values;
 }
 
-export const taskById = id => state.info?.tasks.find(task => task.id === id) ?? null;
-export const titleOf = id => taskById(id)?.title ?? id;
-export const stepsOf = task => task.steps ?? [];
-export const isFlow = task => stepsOf(task).length > 0;
+export function taskById(id) {
+  return state.info?.tasks.find(function findTask(task) { return task.id === id; }) ?? null;
+}
+export function titleOf(id) {
+  return taskById(id)?.title ?? id;
+}
+export function stepsOf(task) {
+  return task.steps ?? [];
+}
+export function isFlow(task) {
+  return stepsOf(task).length > 0;
+}
 // The tasks that a start of this task runs: its steps for a flow, else itself.
-export const planOf = task => (isFlow(task) ? stepsOf(task).map(taskById).filter(Boolean) : [task]);
+export function planOf(task) {
+  return isFlow(task) ? stepsOf(task).map(taskById).filter(Boolean) : [task];
+}
 
-export const selectedTask = () => state.info?.tasks.find(task => task.id === state.selected) ?? null;
-const storageKey = () => `taskframe.selected.${state.path}`;
-export const remember = () => { try { localStorage.setItem(storageKey(), state.selected); } catch { /* storage may be refused */ } };
-const openKey = () => `taskframe.open.${state.path}`;
-export const saveOpen = () => { try { localStorage.setItem(openKey(), JSON.stringify(state.savedOpen)); } catch { /* storage may be refused */ } };
-export const recallOpen = () => { try { const stored = JSON.parse(localStorage.getItem(openKey())); return stored && typeof stored === "object" ? stored : {}; } catch { return {}; } };
-const viewKey = () => `taskframe.view.${state.path}`;
-export const saveView = () => { try { localStorage.setItem(viewKey(), state.listView); } catch { /* storage may be refused */ } };
-export const recallView = () => { try { const stored = localStorage.getItem(viewKey()); return stored === "fav" || stored === "all" ? stored : ""; } catch { return ""; } };
-export const recall = () => { try { return localStorage.getItem(storageKey()) || ""; } catch { return ""; } };
+export function selectedTask() {
+  return state.info?.tasks.find(function findTask(task) { return task.id === state.selected; }) ?? null;
+}
+function storageKey() {
+  return `taskframe.selected.${state.path}`;
+}
+export function remember() { try { localStorage.setItem(storageKey(), state.selected); } catch { /* storage may be refused */ } }
+function openKey() {
+  return `taskframe.open.${state.path}`;
+}
+export function saveOpen() { try { localStorage.setItem(openKey(), JSON.stringify(state.savedOpen)); } catch { /* storage may be refused */ } }
+export function recallOpen() { try { const stored = JSON.parse(localStorage.getItem(openKey())); return stored && typeof stored === "object" ? stored : {}; } catch { return {}; } }
+function viewKey() {
+  return `taskframe.view.${state.path}`;
+}
+export function saveView() { try { localStorage.setItem(viewKey(), state.listView); } catch { /* storage may be refused */ } }
+export function recallView() { try { const stored = localStorage.getItem(viewKey()); return stored === "fav" || stored === "all" ? stored : ""; } catch { return ""; } }
+export function recall() { try { return localStorage.getItem(storageKey()) || ""; } catch { return ""; } }

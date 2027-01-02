@@ -5,7 +5,7 @@ import * as backend from "./backend.js";
 import { refreshChoices, refreshUsage, refreshVars } from "./data.js";
 import { t } from "./i18n.js";
 import { autoDue, firstMissing, showCommand, statusOf } from "./model.js";
-import { OutputBuffer } from "./output.js";
+import { createOutputBuffer } from "./output.js";
 import { renderAll, renderStatus, renderTask, repaintSoon, updateFlow } from "./render.js";
 import { choiceKey, fieldsOf, isFlow, planOf, selectedTask, state, stepsOf, taskById, taskState, titleOf, valuesOf } from "./state.js";
 import { $, errorText, noticeText, showMessage } from "./ui.js";
@@ -32,8 +32,8 @@ async function askTrust(result, command) {
   const dialog = $("trust");
   dialog.returnValue = "";
   dialog.showModal();
-  return new Promise(resolve => {
-    dialog.addEventListener("close", () => resolve(dialog.returnValue === "allow"), { once: true });
+  return new Promise(function waitForAnswer(resolve) {
+    dialog.addEventListener("close", function onDialogClose() { return resolve(dialog.returnValue === "allow"); }, { once: true });
   });
 }
 
@@ -43,7 +43,7 @@ export async function startTask(auto = false) { // auto: started by the window i
   if (!task || task.blocked || task.problem || state.busy) return;
   const plan = planOf(task);
   // A list that a command makes needs the permission of the project: that is asked now, by a click on Start.
-  const waiting = plan.flatMap(step => (step.fields ?? []).map(f => state.choices[choiceKey(step.id, f.name)])).find(c => c?.err === "untrusted");
+  const waiting = plan.flatMap(function flatMapStep(step) { return (step.fields ?? []).map(function mapField(field) { return state.choices[choiceKey(step.id, field.name)]; }); }).find(function findChoice(choice) { return choice?.err === "untrusted"; });
   if (waiting && !auto) {
     if (!(await askTrust({ detail: waiting.detail }, plan[0].command))) return;
     const trusted = await backend.trust(state.path);
@@ -62,7 +62,7 @@ export async function startTask(auto = false) { // auto: started by the window i
       return;
     }
   }
-  const values = Object.fromEntries(plan.map(step => [step.id, { ...valuesOf(step) }]));
+  const values = Object.fromEntries(plan.map(function mapStep(step) { return [step.id, { ...valuesOf(step) }]; }));
   showMessage(state.info.notice ? noticeText(state.info.notice) : "");
   state.busy = true;
   state.cancelling = false;
@@ -71,7 +71,7 @@ export async function startTask(auto = false) { // auto: started by the window i
   state.seqIndex = 0;
   state.seqTotal = plan.length;
   state.startedAt = Date.now();
-  state.ticker = setInterval(() => { renderStatus(); updateFlow(); }, 250);
+  state.ticker = setInterval(function tick() { renderStatus(); updateFlow(); }, 250);
   renderAll();
 
   let result = await backend.runMany(state.path, [task.id], values);
@@ -132,7 +132,9 @@ function cancelTask() {
   renderTask();
 }
 
-const mine = event => event.project === state.info?.path && state.busy;
+function mine(event) {
+  return event.project === state.info?.path && state.busy;
+}
 
 // onStarted: the program of a task began; its output starts empty and the window shows it as running.
 export function onStarted(event) {
@@ -143,7 +145,7 @@ export function onStarted(event) {
   state.seqIndex = event.index;
   state.seqTotal = event.total;
   state.startedAt = Date.now();
-  taskData.live = new OutputBuffer();
+  taskData.live = createOutputBuffer();
   taskData.status = null;
   taskData.restored = false;
   taskData.started = Date.now();
@@ -155,7 +157,7 @@ export function onOutput(event) {
   if (!mine(event)) return;
   const taskData = taskState(event.task);
   if (taskData.live) taskData.live.push(event.text);
-  if (planOf(selectedTask() ?? { steps: [], id: "" }).some(step => step.id === event.task)) repaintSoon();
+  if (planOf(selectedTask() ?? { steps: [], id: "" }).some(function someStep(step) { return step.id === event.task; })) repaintSoon();
 }
 
 // onDone: the program of a task ended; the output is complete, the status says how it went.
@@ -224,11 +226,11 @@ function startOnEnter(event) {
 
 // initRun connects the buttons of the task and the events that Go sends while a program runs.
 export function initRun() {
-  $("start").addEventListener("click", () => startTask());
+  $("start").addEventListener("click", function onStartClick() { return startTask(); });
   $("cancel").addEventListener("click", cancelTask);
   $("clear").addEventListener("click", clearOutput);
-  $("trust-cancel").addEventListener("click", () => $("trust").close("cancel"));
-  $("trust-allow").addEventListener("click", () => $("trust").close("allow"));
+  $("trust-cancel").addEventListener("click", function onTrustCancelClick() { return $("trust").close("cancel"); });
+  $("trust-allow").addEventListener("click", function onTrustAllowClick() { return $("trust").close("allow"); });
   $("fields").addEventListener("keydown", startOnEnter);
   $("flow-steps").addEventListener("keydown", startOnEnter);
   backend.onStarted(onStarted);
