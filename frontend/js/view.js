@@ -15,7 +15,7 @@ export function element(tag, props = {}, ...children) {
     else node.setAttribute(key, value);
   }
   for (const child of children.flat()) {
-    if (child == null || child === false) continue;
+    if (child === null || child === undefined || child === false) continue;
     node.append(child instanceof Node ? child : document.createTextNode(String(child)));
   }
   return node;

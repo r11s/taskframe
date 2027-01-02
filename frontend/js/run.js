@@ -192,7 +192,7 @@ export function onDone(event) {
 }
 
 // The whole run is over (also a run of one task).
-export function onSeqDone(event) {
+export async function onSeqDone(event) {
   if (!mine(event)) return;
   clearInterval(state.ticker);
   if (state.runFlow) {
@@ -208,9 +208,10 @@ export function onSeqDone(event) {
   state.runFlow = "";
   state.seqTotal = 0;
   renderAll();
-  refreshUsage().then(renderAll); // this start counts for the favorites
   refreshVars(); // the files changed, so the next message is a new one
   refreshChoices(); // a branch may have been made
+  await refreshUsage(); // this start counts for the favorites
+  renderAll();
 }
 
 // Clears the output and the status of the selected task (and of its steps).

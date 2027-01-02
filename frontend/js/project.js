@@ -22,7 +22,8 @@ export async function showStart() {
   setProjectColors("#6b5b4b");
   setView("start");
   backend.attach("", "");
-  backend.version().then(function showVersion(version) { $("start-version").textContent = t("version", version); });
+  const version = await backend.version();
+  $("start-version").textContent = t("version", version);
   renderRecent($("recent"), await backend.recent(), openPath);
 }
 

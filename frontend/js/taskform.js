@@ -207,7 +207,7 @@ function fieldToObject(field) {
 export function okCodesToValue(text) {
   const codes = [];
   for (const word of text.split(/[\s,;]+/)) {
-    if (word) codes.push(/^-?\d+$/.test(word) ? Number.parseInt(word, 10) : word);
+    if (word) codes.push(/^-?\d+$/.test(word) ? Number(word) : word);
   }
   return codes;
 }
@@ -234,13 +234,19 @@ function extraValue(form, key) {
   return undefined;
 }
 
+// wholeNumber: "3" -> 3, " -2 " -> -2; NaN for a text that is no whole number (also for "").
+function wholeNumber(text) {
+  const trimmed = text.trim();
+  return /^-?\d+$/.test(trimmed) ? Number(trimmed) : Number.NaN;
+}
+
 // toObject makes the object for task.json from the form, with the keys in the order of the files.
 export function toObject(form) {
   const known = {};
   known.title = form.title;
   if (form.description !== "") known.description = form.description;
   if (form.group.trim() !== "") known.group = form.group.trim();
-  const order = Number.parseInt(form.order, 10);
+  const order = wholeNumber(form.order);
   if (Number.isInteger(order) && (order !== 0 || form.hadOrder)) known.order = order;
   const extraKeySet = new Set(extraKeys(form));
   if (form.kind === "flow") {

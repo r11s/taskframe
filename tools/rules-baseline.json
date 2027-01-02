@@ -1,14 +1,1 @@
-{
-  "frontend/js/project.js": {
-    "E3": 1
-  },
-  "frontend/js/run.js": {
-    "E3": 1
-  },
-  "frontend/js/taskform.js": {
-    "T8": 2
-  },
-  "frontend/js/view.js": {
-    "T4": 1
-  }
-}
+{}
