@@ -30,6 +30,41 @@ export function renderAll() {
   renderTask();
 }
 
+// flowSignature: a text that changes when a step of the flow or one of its fields changes.
+function flowSignature(steps) {
+  const parts = [""];
+  for (const step of steps) {
+    const fields = JSON.stringify(fieldsOf(step));
+    parts.push(`${step.id}${fields}`);
+  }
+  return parts.join("|");
+}
+
+// stepEntries: what the list of the steps of a flow draws: the task, its color and its inputs.
+function stepEntries(steps) {
+  const entries = [];
+  for (const step of steps) entries.push({ task: step, color: groupOf(step), values: valuesOf(step) });
+  return entries;
+}
+
+// startTimes: when the steps began (only those that did).
+function startTimes(steps) {
+  const times = [];
+  for (const step of steps) {
+    const started = taskState(step.id).started;
+    if (started > 0) times.push(started);
+  }
+  return times;
+}
+
+// anyLive: does a step of the plan have a run that still writes output?
+function anyLive(steps) {
+  for (const step of steps) {
+    if (taskState(step.id).live) return true;
+  }
+  return false;
+}
+
 // renderTask draws the selected task: head, command, inputs or steps, output and status.
 export function renderTask() {
   const task = selectedTask();
@@ -85,10 +120,10 @@ function renderFlow(task, flow) {
     return;
   }
   const steps = planOf(task);
-  const key = task.id + steps.map(function mapStep(step) { return step.id + JSON.stringify(fieldsOf(step)); }).join("|");
+  const key = task.id + flowSignature(steps);
   if (state.flowKey !== key) {
     state.flowKey = key;
-    renderSteps($("flow-steps"), steps.map(function mapStep(step) { return { task: step, color: groupOf(step), values: valuesOf(step) }; }));
+    renderSteps($("flow-steps"), stepEntries(steps));
   }
   setFieldsDisabled($("flow-steps"), state.busy);
   updateFlow();
@@ -144,7 +179,7 @@ function renderOutput() {
   const task = selectedTask();
   if (!task) return;
   // Above the output: when the run that it shows began (for a flow: its first step).
-  const began = planOf(task).map(function mapStep(step) { return taskState(step.id).started; }).filter(function keepStart(start) { return start > 0; });
+  const began = startTimes(planOf(task));
   const head = $("output-head");
   head.textContent = began.length ? formatStamp(Math.min(...began), language) : "";
   head.hidden = !began.length;
@@ -158,7 +193,7 @@ function renderOutput() {
   }
   output.classList.remove("empty");
   output.textContent = text;
-  if (stick || planOf(task).some(function someStep(step) { return taskState(step.id).live; })) output.scrollTop = output.scrollHeight;
+  if (stick || anyLive(planOf(task))) output.scrollTop = output.scrollHeight;
 }
 
 // renderStatus shows how the selected task stands: running, how it ended and how long ago, or the step of a flow.

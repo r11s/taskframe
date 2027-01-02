@@ -3,7 +3,7 @@
 
 import * as backend from "./backend.js";
 import { language, t } from "./i18n.js";
-import { mkDefaultChosen, mkIds, mkImplied, tcAddIds, tcCounts, tcDefaultChosen, tcText, tcToggle } from "./model.js";
+import { findById, firstWithoutProblem, hasId, idsOf, mkDefaultChosen, mkIds, mkImplied, tcAddIds, tcCounts, tcDefaultChosen, tcText, tcToggle } from "./model.js";
 import { load } from "./project.js";
 import { state } from "./state.js";
 import { slugify, uniqueId, validId } from "./taskform.js";
@@ -34,7 +34,7 @@ const toolchain = {
 function showToolchain() {
   const { list, selected, plan, chosen } = toolchain;
   renderToolchains($("tc-list"), list, selected, language, pickToolchain);
-  const current = list.find(function findCandidate(candidate) { return candidate.id === selected; });
+  const current = findById(list, selected);
   $("tc-desc").textContent = current ? tcText(current.description, language) : "";
   const own = current?.source === "own";
   $("tc-rename").hidden = !own;
@@ -52,10 +52,10 @@ function showToolchain() {
     showToolchain();
   });
   const counts = tcCounts(plan, chosen);
-  $("tc-summary").textContent = counts.add > 1 ? t("tcSummary", counts.add) : counts.add === 1 ? t("tcSummaryOne") : t("tcSummaryNothing");
+  const summary = counts.add > 1 ? t("tcSummary", counts.add) : counts.add === 1 ? t("tcSummaryOne") : t("tcSummaryNothing");
   const existing = counts.same + counts.different;
   const existingText = t("tcExisting", existing, counts.different);
-  if (existing > 0) $("tc-summary").textContent += ` ${existingText}`;
+  $("tc-summary").textContent = existing > 0 ? `${summary} ${existingText}` : summary;
   $("tc-add").disabled = counts.add === 0;
 }
 
@@ -94,7 +94,7 @@ async function openToolchains() {
   showToolchain();
   dialog.showModal();
   toolchain.list = (await backend.toolchains()) ?? [];
-  const first = toolchain.list.find(function findCandidate(candidate) { return !candidate.problem; });
+  const first = firstWithoutProblem(toolchain.list);
   if (!first) {
     showToolchain();
     return;
@@ -134,7 +134,7 @@ function makeProblem() {
   if ($("tcm-name-en").value.trim() === "") return t("tcmNeedName");
   if (make.mode === "make") {
     if (!validId(make.id)) return t("tcmBadId");
-    if (toolchain.list.some(function someCandidate(candidate) { return candidate.id === make.id; })) return t("tcmExists");
+    if (hasId(toolchain.list, make.id)) return t("tcmExists");
     if (mkIds(state.info.tasks, make.chosen).length === 0) return t("tcmNeedTasks");
   }
   return "";
@@ -192,7 +192,7 @@ async function openMake(mode) {
   } else {
     make.id = "";
     $("tcm-name-en").value = state.info.name ?? "";
-    make.id = uniqueId(slugify($("tcm-name-en").value), new Set(toolchain.list.map(function mapCandidate(candidate) { return candidate.id; })));
+    make.id = uniqueId(slugify($("tcm-name-en").value), new Set(idsOf(toolchain.list)));
   }
   showMake();
   dialog.showModal();
@@ -207,7 +207,10 @@ async function confirmMake() {
     makeStatus(problem, true);
     return;
   }
-  const [nameEn, nameDe, descEn, descDe] = ["name-en", "name-de", "desc-en", "desc-de"].map(function mapField(field) { return $(`tcm-${field}`).value.trim(); });
+  const nameEn = $("tcm-name-en").value.trim();
+  const nameDe = $("tcm-name-de").value.trim();
+  const descEn = $("tcm-desc-en").value.trim();
+  const descDe = $("tcm-desc-de").value.trim();
   $("tcm-ok").disabled = true;
   if (make.mode === "rename") {
     const result = await backend.renameToolchain(make.id, nameDe, nameEn, descDe, descEn);
@@ -237,7 +240,8 @@ async function confirmMake() {
 
 // deleteOwnToolchain asks first, then deletes the chosen toolchain of the person.
 async function deleteOwnToolchain() {
-  const current = toolchain.list.find(function findCandidate(candidate) { return candidate.id === toolchain.selected && candidate.source === "own"; });
+  const selectedOne = findById(toolchain.list, toolchain.selected);
+  const current = selectedOne?.source === "own" ? selectedOne : undefined;
   if (!current) return;
   const name = tcText(current.name, language) || current.id;
   if (!await askConfirm(t("tcDeleteTitle"), t("tcDeleteText", name), t("tcDelete"), true)) return;
@@ -247,7 +251,7 @@ async function deleteOwnToolchain() {
     return;
   }
   toolchain.list = (await backend.toolchains()) ?? [];
-  const first = toolchain.list.find(function findCandidate(candidate) { return !candidate.problem; });
+  const first = firstWithoutProblem(toolchain.list);
   if (first) await pickToolchain(first.id);
   else {
     toolchain.selected = "";
@@ -276,7 +280,7 @@ export function initToolchains() {
   $("tcm-all").addEventListener("click", function onTcmAllClick() { make.chosen = mkDefaultChosen(state.info.tasks); showMake(); });
   $("tcm-none").addEventListener("click", function onTcmNoneClick() { make.chosen = new Set(); showMake(); });
   $("tcm-name-en").addEventListener("input", function onTcmNameEnInput() {
-    if (make.mode === "make" && !make.idTouched) make.id = uniqueId(slugify($("tcm-name-en").value), new Set(toolchain.list.map(function mapCandidate(candidate) { return candidate.id; })));
+    if (make.mode === "make" && !make.idTouched) make.id = uniqueId(slugify($("tcm-name-en").value), new Set(idsOf(toolchain.list)));
     make.touched = true;
     showMake();
   });

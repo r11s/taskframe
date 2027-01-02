@@ -2,6 +2,7 @@
 // deleting. The page of the editor is built by editor.js.
 
 import * as backend from "./backend.js";
+import { idsOf } from "./model.js";
 import { renderEditorBody, renderEditorId } from "./editor.js";
 import { t } from "./i18n.js";
 import { load } from "./project.js";
@@ -94,10 +95,28 @@ function scheduleEditorCheck() {
   checkTimer = setTimeout(runEditorCheck, 250);
 }
 
+// groupNames: the names of the groups, each one once, without the group of the loose tasks ("").
+function groupNames(groups) {
+  const names = new Set();
+  for (const group of groups) {
+    if (group.name) names.add(group.name);
+  }
+  return [...names];
+}
+
+// choosableTasks: the tasks that a flow can take as a step: no flow, and not the task itself.
+function choosableTasks(tasks, ownId) {
+  const choices = [];
+  for (const task of tasks) {
+    if (!isFlow(task) && task.id !== ownId) choices.push({ id: task.id, title: task.title });
+  }
+  return choices;
+}
+
 function editorChanged() {
   const edit = state.edit;
   if (edit.isNew && !edit.idTouched && edit.tab === "form") { // the name follows the title until the person writes one
-    edit.id = edit.form.title.trim() ? uniqueId(slugify(edit.form.title), new Set(state.info.tasks.map(function mapTask(task) { return task.id; }))) : "";
+    edit.id = edit.form.title.trim() ? uniqueId(slugify(edit.form.title), new Set(idsOf(state.info.tasks))) : "";
     const field = $("ed-id");
     if (field) field.value = edit.id;
   }
@@ -114,8 +133,8 @@ function drawEditor() {
   $("tab-form").setAttribute("aria-selected", String(edit.tab === "form"));
   $("tab-json").setAttribute("aria-selected", String(edit.tab === "json"));
   const env = {
-    groups: [...new Set(state.info.groups.map(function mapGroup(group) { return group.name; }).filter(Boolean))],
-    tasks: state.info.tasks.filter(function keepTask(task) { return !isFlow(task) && task.id !== edit.id; }).map(function mapTask(task) { return { id: task.id, title: task.title }; }),
+    groups: groupNames(state.info.groups),
+    tasks: choosableTasks(state.info.tasks, edit.id),
     changed: editorChanged,
     rebuild: function rebuild(selector) { drawEditor(); if (selector) $("editor-body").querySelector(selector)?.focus(); editorChanged(); },
   };

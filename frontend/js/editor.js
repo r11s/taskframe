@@ -3,7 +3,7 @@
 // added, a kind chosen) calls env.rebuild(selector to focus afterwards).
 
 import { t } from "./i18n.js";
-import { secretEnv } from "./model.js";
+import { idsOf, secretEnv } from "./model.js";
 import { move, SYSTEMS, withoutIndex, extraKeys, emptyField } from "./taskform.js";
 import { element } from "./view.js";
 
@@ -28,12 +28,12 @@ function spaced(text) {
 function listEditor(env, { name, get, set, add, options = null, numbered = false, placeholder = "", mono = true }) {
   const items = get();
   const box = element("div", { className: "ed-list", dataset: { list: name } });
-  // eachItem builds one row of the list: its control (a select or an input) and the buttons up, down and remove.
-  items.forEach(function eachItem(value, i) {
+  // One row for each item of the list: its control (a select or an input) and the buttons up, down and remove.
+  for (const [i, value] of items.entries()) {
     let control;
     if (options) {
       control = element("select", { "aria-label": add }, element("option", { value: "" }, t("editStepPick")));
-      const known = new Set(options.map(function mapOption(option) { return option.id; }));
+      const known = new Set(idsOf(options));
       for (const option of options) control.append(element("option", { value: option.id }, option.title === option.id ? option.id : `${option.title} (${option.id})`));
       if (value && !known.has(value)) control.append(element("option", { value }, value));
       control.value = value;
@@ -50,7 +50,7 @@ function listEditor(env, { name, get, set, add, options = null, numbered = false
       element("button", { type: "button", title: t("editUp"), disabled: i === 0, onclick: function onClick() { return rebuild(move(get(), i, -1), i); } }, "▲"),
       element("button", { type: "button", title: t("editDown"), disabled: i === items.length - 1, onclick: function onClick() { return rebuild(move(get(), i, 1), i + 2); } }, "▼"),
       element("button", { type: "button", title: t("editRemove"), onclick: function onClick() { return rebuild(withoutIndex(get(), i), 0); } }, "✕")));
-  });
+  }
   box.append(element("button", { type: "button", className: "ed-add", onclick: function onClick() { set([...get(), ""]); env.rebuild(focusRow(name, items.length + 1)); } }, add));
   return box;
 }
@@ -68,6 +68,20 @@ const MAX_ENV = 20;
 // The selector of the first input of field n (counting from 1), to put the cursor there after a rebuild.
 function focusField(n) {
   return `.ed-fields .ed-field:nth-child(${n}) .ed-fname`;
+}
+
+// groupOptions: one option element for each group name (the list that the input of the group suggests).
+function groupOptions(names) {
+  const options = [];
+  for (const name of names) options.push(element("option", { value: name }));
+  return options;
+}
+
+// fieldEditors: the boxes of all input fields of the form.
+function fieldEditors(env, form) {
+  const editors = [];
+  for (let index = 0; index < form.fields.length; index++) editors.push(fieldEditor(env, form, index));
+  return editors;
 }
 
 // One input field of the task: its own box with the controls for its kind.
@@ -156,7 +170,7 @@ export function renderEditorBody(container, edit, env) {
   order.addEventListener("input", function onOrderInput() { form.order = order.value; env.changed(); });
   const group = text("group", "ed-group", { list: "ed-groups" });
   container.append(
-    element("datalist", { id: "ed-groups" }, env.groups.map(function mapGroup(name) { return element("option", { value: name }); })),
+    element("datalist", { id: "ed-groups" }, groupOptions(env.groups)),
     ...labelled(t("editTitleLabel"), text("title", "ed-title")),
     ...labelled(t("editDescription"), description),
     ...labelled(t("editGroup"), group, t("editGroupHint")),
@@ -198,7 +212,7 @@ export function renderEditorBody(container, edit, env) {
     container.append(element("div", { className: "ed-row" }, element("label", { className: "ed-label", htmlFor: "ed-auto" }, ""), element("label", {}, auto, spaced(t("editAuto")))), command);
 
     // the input fields
-    const fields = element("div", { className: "ed-fields" }, form.fields.map(function mapField(field, i) { return fieldEditor(env, form, i); }));
+    const fields = element("div", { className: "ed-fields" }, fieldEditors(env, form));
     container.append(element("fieldset", { className: "ed-sec" },
       element("legend", {}, t("editFields")),
       element("p", { className: "ed-help" }, t("editFieldsHelp")),
@@ -207,14 +221,14 @@ export function renderEditorBody(container, edit, env) {
 
     // the environment
     const rows = element("div", { className: "ed-list ed-env", dataset: { list: "env" } });
-    form.env.forEach(function eachRow(row, i) {
+    for (const [i, row] of form.env.entries()) {
       const name = element("input", { type: "text", value: row.name, placeholder: t("editEnvName"), spellcheck: false, "aria-label": numberedLabel(t("editEnvName"), i) });
       name.addEventListener("input", function onNameInput() { row.name = name.value; env.changed(); });
       const value = element("input", { type: "text", value: row.value, placeholder: t("editEnvValue"), spellcheck: false, "aria-label": numberedLabel(t("editEnvValue"), i) });
       value.addEventListener("input", function onValueInput() { row.value = value.value; env.changed(); });
       rows.append(element("div", { className: "ed-item" }, name, element("span", {}, "="), value,
         element("button", { type: "button", title: t("editRemove"), onclick: function onClick() { form.env = withoutIndex(form.env, i); env.rebuild(""); } }, "✕")));
-    });
+    }
     rows.append(element("button", { type: "button", className: "ed-add", disabled: form.env.length >= MAX_ENV, onclick: function onClick() { form.env = [...form.env, { name: "", value: "" }]; env.rebuild(focusRow("env", form.env.length)); } }, t("editAddEnv")));
     container.append(element("fieldset", { className: "ed-sec" }, element("legend", {}, t("editEnv")), element("p", { className: "ed-help" }, t("editEnvHelp")), rows));
 

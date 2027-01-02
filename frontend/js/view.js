@@ -2,7 +2,7 @@
 // nothing from a task.json can become markup), and it knows no Go call.
 
 import { t, decimalSign } from "./i18n.js";
-import { closedMark, formatDuration, isHidden, markOf, tcEffective, tcGroups, tcImplied, tcSteps, tcText } from "./model.js";
+import { hasId, closedMark, formatDuration, isHidden, markOf, tcEffective, tcGroups, tcImplied, tcSteps, tcText } from "./model.js";
 import { textOn } from "./color.js";
 
 // el makes an element: element("button", { className: "x", onclick: fn }, "text", child).
@@ -19,6 +19,22 @@ export function element(tag, props = {}, ...children) {
     node.append(child instanceof Node ? child : document.createTextNode(String(child)));
   }
   return node;
+}
+
+// tasksInside: the tasks of a group and of the groups inside it.
+function tasksInside(groups, group) {
+  const tasks = [];
+  for (const other of groups) {
+    if (other.name === group.name || other.parent === group.name) tasks.push(...other.tasks);
+  }
+  return tasks;
+}
+
+// optionElements: one option element for each text of a choice.
+function optionElements(options) {
+  const elements = [];
+  for (const option of options) elements.push(element("option", { value: option }, option));
+  return elements;
 }
 
 export const MARKS = { running: "●", ok: "✓", fail: "✗", stop: "■" };
@@ -66,11 +82,11 @@ export function renderList(container, groups, projectColor, options) {
     const hidden = isHidden(group, options.open);
     const own = options.open.get(group.name) !== false;
     if (group.name !== "" && !(group.parent && options.open.get(group.parent) === false)) {
-      const inside = groups.filter(function keepRelated(other) { return other.name === group.name || other.parent === group.name; }).flatMap(function flatMapMember(member) { return member.tasks; });
+      const inside = tasksInside(groups, group);
       const mark = own ? "" : closedMark(inside, options.statuses, options.running);
       const head = element("button", {
         type: "button",
-        className: classes("group-head", { sub: group.level, closed: !own, "holds-selected": !own && inside.some(function someTask(task) { return task.id === options.selected; }) }),
+        className: classes("group-head", { sub: group.level, closed: !own, "holds-selected": !own && hasId(inside, options.selected) }),
         title: t(own ? "closeGroup" : "openGroup"),
         dataset: { group: group.name },
       }, element("span", { className: "chevron" }, own ? "▾" : "▸"), element("span", { className: "group-title" }, title), element("span", { className: `mark ${mark}` }, MARKS[mark] || ""));
@@ -106,8 +122,8 @@ export function renderList(container, groups, projectColor, options) {
 export function renderSteps(container, steps) {
   container.replaceChildren();
   container.setAttribute("aria-label", t("stepsLabel"));
-  // eachStep builds one step of the flow: its head with the title and the mark, and its own inputs.
-  steps.forEach(function eachStep({ task, color, values }, index) {
+  // One item for each step of the flow: its head with the title and the mark, and its own inputs.
+  for (const [index, { task, color, values }] of steps.entries()) {
     const fields = element("div", { className: "step-fields" });
     renderFields(fields, task.id, task.fields ?? [], values, function storeValue(name, text) { values[name] = text; });
     const head = element("div", { className: "step-head" },
@@ -119,7 +135,7 @@ export function renderSteps(container, steps) {
     const item = element("li", { className: "step", dataset: { step: task.id } }, head, fields);
     setVars(item, groupVars(color));
     container.append(item);
-  });
+  }
 }
 
 // updateSteps puts the state of each step into the list made by renderSteps. info(id) -> { mark, text }.
@@ -152,7 +168,7 @@ export function renderFields(container, task, fields, values, onChange) {
         // a list that a command makes and that is not there (yet): the person sees why
         input = element("select", { id: fieldId(task, field.name), disabled: true, dataset: { empty: "true" } }, element("option", { value: "" }, t(field.choicesNote === "untrusted" ? "choicesUntrusted" : field.choicesNote ? "choicesNone" : "choicesWait")));
       } else {
-        input = element("select", { id: fieldId(task, field.name) }, options.map(function mapOption(option) { return element("option", { value: option }, option); }));
+        input = element("select", { id: fieldId(task, field.name) }, optionElements(options));
         input.value = values[field.name] ?? field.default;
       }
     } else {

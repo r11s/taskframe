@@ -5,7 +5,7 @@ import * as backend from "./backend.js";
 import { refreshChoices, refreshUsage, refreshVars, restoreRuns } from "./data.js";
 import { t } from "./i18n.js";
 import { shownList } from "./lists.js";
-import { groupTasks, openGroups, pickTask, projectUrl, visibleTasks, visualOrder } from "./model.js";
+import { hasId, groupTasks, openGroups, pickTask, projectUrl, visibleTasks, visualOrder } from "./model.js";
 import { listEvents, renderAll } from "./render.js";
 import { autoStart } from "./run.js";
 import { recall, recallOpen, recallView, remember, saveOpen, saveView, state } from "./state.js";
@@ -26,12 +26,21 @@ export async function showStart() {
   renderRecent($("recent"), await backend.recent(), openPath);
 }
 
+// lastPart: the last part of a path ("work/demo" -> "demo").
+function lastPart(path) {
+  const parts = path.split(/[\\/]/);
+  for (let index = parts.length - 1; index >= 0; index--) {
+    if (parts[index]) return parts[index];
+  }
+  return undefined;
+}
+
 // load reads the project again. first: the window has just been opened.
 export async function load(first = false) {
   const info = await backend.project(state.path);
   if (info.err) {
     state.info = null;
-    $("head-name").textContent = state.path.split(/[\\/]/).filter(Boolean).pop() || state.path;
+    $("head-name").textContent = lastPart(state.path) || state.path;
     $("head-path").textContent = state.path;
     setView("error");
     $("error-text").textContent = errorText(info.err, "");
@@ -68,7 +77,7 @@ export async function load(first = false) {
   const everything = visualOrder(state.groups);
   const shown = shownList();
   const inSight = visibleTasks(shown.groups, shown.open);
-  state.selected = pickTask(everything.some(function someTask(task) { return task.id === wanted; }) || !inSight.length ? everything : inSight, wanted);
+  state.selected = pickTask(hasId(everything, wanted) || !inSight.length ? everything : inSight, wanted);
   setView("tasks");
   renderAll();
   if (first) autoStart(); // the task from before may be one that shows something
@@ -81,7 +90,7 @@ function chooseListView(view) {
   state.listView = view;
   saveView();
   const tasks = visualOrder(shownList().groups);
-  if (tasks.length && !tasks.some(function someTask(task) { return task.id === state.selected; })) {
+  if (tasks.length && !hasId(tasks, state.selected)) {
     select(tasks[0].id);
   } else {
     renderAll();

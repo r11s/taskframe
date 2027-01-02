@@ -1,7 +1,7 @@
 // lists.js: which tasks the list on the left shows: all of them in their groups, or the favorites (the tasks that were
 // started most often, see favoriteTasks in model.js).
 
-import { FAVORITES, favoriteTasks, visualOrder } from "./model.js";
+import { FAVORITES, favoriteTasks, hasId, visualOrder } from "./model.js";
 import { state } from "./state.js";
 
 export function favorites() {
@@ -24,6 +24,8 @@ export function shownList() {
 
 // The group of the selected task gives the colors of its form.
 export function groupOf(task) {
-  const group = state.groups.find(function findGroup(group) { return group.tasks.some(function someTask(x) { return x.id === task.id; }); });
-  return group?.color ? group.color : state.info.color;
+  for (const group of state.groups) {
+    if (hasId(group.tasks, task.id) && group.color) return group.color;
+  }
+  return state.info.color;
 }

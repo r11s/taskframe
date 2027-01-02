@@ -3,7 +3,11 @@
 // field, in its own "extra") and written back unchanged, so editing a task never loses a part of it.
 
 function clean(words) {
-  return words.filter(function keepWord(word) { return word !== ""; });
+  const kept = [];
+  for (const word of words) {
+    if (word !== "") kept.push(word);
+  }
+  return kept;
 }
 
 export const SYSTEMS = ["windows", "linux", "darwin", "default"];
@@ -37,7 +41,20 @@ export function emptyForm() {
 }
 
 function isStrings(value) {
-  return Array.isArray(value) && value.every(function everyItem(item) { return typeof item === "string"; });
+  if (!Array.isArray(value)) return false;
+  for (const item of value) {
+    if (typeof item !== "string") return false;
+  }
+  return true;
+}
+
+// isWholeNumbers: is the value a list of whole numbers?
+function isWholeNumbers(value) {
+  if (!Array.isArray(value)) return false;
+  for (const item of value) {
+    if (!Number.isInteger(item)) return false;
+  }
+  return true;
 }
 function pathList(value) {
   return typeof value === "string" ? [value] : isStrings(value) ? value : null;
@@ -107,7 +124,7 @@ function fromObject(obj) {
         }
         break;
       case "okCodes":
-        if (!Array.isArray(value) || !value.every(Number.isInteger)) return { error: '"okCodes" is not a list of whole numbers' };
+        if (!isWholeNumbers(value)) return { error: '"okCodes" is not a list of whole numbers' };
         form.okCodes = value.join(", ");
         break;
       default:
@@ -188,7 +205,11 @@ function fieldToObject(field) {
 
 // okCodesToValue: "1, 2" -> [1, 2]; a word that is no whole number stays as text, so that the check says what is wrong.
 export function okCodesToValue(text) {
-  return text.split(/[\s,;]+/).filter(Boolean).map(function mapWord(word) { return /^-?\d+$/.test(word) ? Number.parseInt(word, 10) : word; });
+  const codes = [];
+  for (const word of text.split(/[\s,;]+/)) {
+    if (word) codes.push(/^-?\d+$/.test(word) ? Number.parseInt(word, 10) : word);
+  }
+  return codes;
 }
 
 // fromText parses a text and makes the form: { form } or { error }.
@@ -196,6 +217,21 @@ export function fromText(text) {
   let obj;
   try { obj = JSON.parse(text); } catch (error) { return { error: String(error.message ?? error) }; }
   return fromObject(obj);
+}
+
+// fieldsToObjects: the objects of the fields for task.json.
+function fieldsToObjects(fields) {
+  const objects = [];
+  for (const field of fields) objects.push(fieldToObject(field));
+  return objects;
+}
+
+// extraValue: the value of a key that the form keeps without showing it.
+function extraValue(form, key) {
+  for (const [name, value] of form.extra) {
+    if (name === key) return value;
+  }
+  return undefined;
 }
 
 // toObject makes the object for task.json from the form, with the keys in the order of the files.
@@ -206,7 +242,7 @@ export function toObject(form) {
   if (form.group.trim() !== "") known.group = form.group.trim();
   const order = Number.parseInt(form.order, 10);
   if (Number.isInteger(order) && (order !== 0 || form.hadOrder)) known.order = order;
-  const extraKeys = new Set(form.extra.map(function mapKey([key]) { return key; }));
+  const extraKeySet = new Set(extraKeys(form));
   if (form.kind === "flow") {
     known.steps = clean(form.steps);
   } else {
@@ -224,7 +260,7 @@ export function toObject(form) {
     }
   }
   if (form.kind !== "flow") {
-    if (form.fields.length) known.fields = form.fields.map(fieldToObject);
+    if (form.fields.length) known.fields = fieldsToObjects(form.fields);
     const env = {};
     for (const { name, value } of form.env) if (name.trim() !== "") env[name.trim()] = value;
     if (Object.keys(env).length) known.env = env;
@@ -232,13 +268,15 @@ export function toObject(form) {
     if (codes.length) known.okCodes = codes;
   }
   const when = {};
-  if (form.exists.some(function someExist(exist) { return exist !== ""; })) when.exists = form.exists.filter(function keepExist(exist) { return exist !== ""; });
-  if (form.missing.some(function somePath(path) { return path !== ""; })) when.missing = form.missing.filter(function keepPath(path) { return path !== ""; });
+  const exists = clean(form.exists);
+  if (exists.length) when.exists = exists;
+  const missing = clean(form.missing);
+  if (missing.length) when.missing = missing;
   if (Object.keys(when).length) known.when = when;
   const out = {};
   for (const key of KEYS) {
     if (key in known) out[key] = known[key];
-    else if (extraKeys.has(key)) out[key] = form.extra.find(function findK([k]) { return k === key; })[1];
+    else if (extraKeySet.has(key)) out[key] = extraValue(form, key);
   }
   for (const [key, value] of form.extra) if (!(key in out)) out[key] = value;
   return out;
@@ -250,9 +288,18 @@ export function toText(form) {
 
 // sameData: do two values say the same, whatever the order of the keys?
 export function sameData(first, second) {
+  // norm: a copy of the value with the keys of every object in the same order.
   function norm(value) {
-    if (Array.isArray(value)) return value.map(norm);
-    if (value && typeof value === "object") return Object.fromEntries(Object.keys(value).sort().map(function mapK(k) { return [k, norm(value[k])]; }));
+    if (Array.isArray(value)) {
+      const list = [];
+      for (const item of value) list.push(norm(item));
+      return list;
+    }
+    if (value && typeof value === "object") {
+      const sorted = {};
+      for (const key of Object.keys(value).sort()) sorted[key] = norm(value[key]);
+      return sorted;
+    }
     return value;
   }
   return JSON.stringify(norm(first)) === JSON.stringify(norm(second));
@@ -288,10 +335,16 @@ export function move(list, i, delta) {
 
 // withoutIndex: a copy of the list without the item at i.
 export function withoutIndex(list, i) {
-  return list.filter(function keepOthers(item, k) { return k !== i; });
+  const kept = [];
+  for (const [index, item] of list.entries()) {
+    if (index !== i) kept.push(item);
+  }
+  return kept;
 }
 
 // extraKeys: the names of the keys that the form keeps without showing them.
 export function extraKeys(form) {
-  return form.extra.map(function mapKey([key]) { return key; });
+  const keys = [];
+  for (const [key] of form.extra) keys.push(key);
+  return keys;
 }

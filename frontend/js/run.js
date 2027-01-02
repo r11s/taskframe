@@ -4,7 +4,7 @@
 import * as backend from "./backend.js";
 import { refreshChoices, refreshUsage, refreshVars } from "./data.js";
 import { t } from "./i18n.js";
-import { autoDue, firstMissing, showCommand, statusOf } from "./model.js";
+import { autoDue, firstMissing, hasId, showCommand, statusOf } from "./model.js";
 import { createOutputBuffer } from "./output.js";
 import { renderAll, renderStatus, renderTask, repaintSoon, updateFlow } from "./render.js";
 import { choiceKey, fieldsOf, isFlow, planOf, selectedTask, state, stepsOf, taskById, taskState, titleOf, valuesOf } from "./state.js";
@@ -37,13 +37,24 @@ async function askTrust(result, command) {
   });
 }
 
+// untrustedChoice: the first list of a command in the plan that waits for the trust of the project, or undefined.
+function untrustedChoice(plan) {
+  for (const step of plan) {
+    for (const field of step.fields ?? []) {
+      const choice = state.choices[choiceKey(step.id, field.name)];
+      if (choice?.err === "untrusted") return choice;
+    }
+  }
+  return undefined;
+}
+
 // startTask runs the selected task: one program, or for a flow its steps one after the other.
 export async function startTask(auto = false) { // auto: started by the window itself, not by a click
   const task = selectedTask();
   if (!task || task.blocked || task.problem || state.busy) return;
   const plan = planOf(task);
   // A list that a command makes needs the permission of the project: that is asked now, by a click on Start.
-  const waiting = plan.flatMap(function flatMapStep(step) { return (step.fields ?? []).map(function mapField(field) { return state.choices[choiceKey(step.id, field.name)]; }); }).find(function findChoice(choice) { return choice?.err === "untrusted"; });
+  const waiting = untrustedChoice(plan);
   if (waiting && !auto) {
     if (!(await askTrust({ detail: waiting.detail }, plan[0].command))) return;
     const trusted = await backend.trust(state.path);
@@ -62,7 +73,8 @@ export async function startTask(auto = false) { // auto: started by the window i
       return;
     }
   }
-  const values = Object.fromEntries(plan.map(function mapStep(step) { return [step.id, { ...valuesOf(step) }]; }));
+  const values = {};
+  for (const step of plan) values[step.id] = { ...valuesOf(step) };
   showMessage(state.info.notice ? noticeText(state.info.notice) : "");
   state.busy = true;
   state.cancelling = false;
@@ -157,7 +169,7 @@ export function onOutput(event) {
   if (!mine(event)) return;
   const taskData = taskState(event.task);
   if (taskData.live) taskData.live.push(event.text);
-  if (planOf(selectedTask() ?? { steps: [], id: "" }).some(function someStep(step) { return step.id === event.task; })) repaintSoon();
+  if (hasId(planOf(selectedTask() ?? { steps: [], id: "" }), event.task)) repaintSoon();
 }
 
 // onDone: the program of a task ended; the output is complete, the status says how it went.

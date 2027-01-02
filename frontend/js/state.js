@@ -1,7 +1,7 @@
 // state.js: what the window knows: the project of the window, the task that is selected, what runs, the output and
 // the inputs of each task. Other files read and change it; only they draw (render.js) and talk to Go (data.js, run.js).
 
-import { defaultValues } from "./model.js";
+import { defaultValues, findById } from "./model.js";
 import { createOutputBuffer } from "./output.js";
 
 export const state = {
@@ -44,11 +44,16 @@ export function choiceKey(id, name) {
 
 // The fields of a task as the window shows them: a choice with a list made by a command gets the list it has now.
 export function fieldsOf(task) {
-  return (task.fields ?? []).map(function mapField(field) {
-  if (!field.optionsFrom?.length) return field;
-  const choice = state.choices[choiceKey(task.id, field.name)];
-  return { ...field, options: choice?.options ?? [], default: choice?.default ?? "", choicesNote: choice ? (choice.err || "none") : "" };
-});
+  const fields = [];
+  for (const field of task.fields ?? []) {
+    if (!field.optionsFrom?.length) {
+      fields.push(field);
+      continue;
+    }
+    const choice = state.choices[choiceKey(task.id, field.name)];
+    fields.push({ ...field, options: choice?.options ?? [], default: choice?.default ?? "", choicesNote: choice ? (choice.err || "none") : "" });
+  }
+  return fields;
 }
 
 // The inputs of a task: what the person typed, completed with the defaults of fields that have none yet. Defaults may
@@ -68,7 +73,7 @@ export function valuesOf(task) {
 }
 
 export function taskById(id) {
-  return state.info?.tasks.find(function findTask(task) { return task.id === id; }) ?? null;
+  return findById(state.info?.tasks ?? [], id) ?? null;
 }
 export function titleOf(id) {
   return taskById(id)?.title ?? id;
@@ -81,11 +86,17 @@ export function isFlow(task) {
 }
 // The tasks that a start of this task runs: its steps for a flow, else itself.
 export function planOf(task) {
-  return isFlow(task) ? stepsOf(task).map(taskById).filter(Boolean) : [task];
+  if (!isFlow(task)) return [task];
+  const plan = [];
+  for (const id of stepsOf(task)) {
+    const step = taskById(id);
+    if (step) plan.push(step);
+  }
+  return plan;
 }
 
 export function selectedTask() {
-  return state.info?.tasks.find(function findTask(task) { return task.id === state.selected; }) ?? null;
+  return taskById(state.selected);
 }
 function storageKey() {
   return `taskframe.selected.${state.path}`;

@@ -1,44 +1,14 @@
 {
-  "frontend/js/color.js": {
-    "L2": 2,
-    "T8": 1
-  },
-  "frontend/js/editor.js": {
-    "L2": 5
-  },
-  "frontend/js/lists.js": {
-    "L2": 2
-  },
-  "frontend/js/model.js": {
-    "L2": 41
-  },
   "frontend/js/project.js": {
-    "E3": 1,
-    "L2": 3
-  },
-  "frontend/js/render.js": {
-    "L2": 5
+    "E3": 1
   },
   "frontend/js/run.js": {
-    "E3": 1,
-    "L2": 5
-  },
-  "frontend/js/state.js": {
-    "L2": 5
-  },
-  "frontend/js/taskeditor.js": {
-    "L2": 5
+    "E3": 1
   },
   "frontend/js/taskform.js": {
-    "L2": 16,
     "T8": 2
   },
-  "frontend/js/toolchains.js": {
-    "L2": 8,
-    "T1": 1
-  },
   "frontend/js/view.js": {
-    "L2": 5,
     "T4": 1
   }
 }
